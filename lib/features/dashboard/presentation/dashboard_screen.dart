@@ -69,7 +69,7 @@ class DashboardScreen extends StatelessWidget {
       'ДЕКАБРЯ',
     ][date.month - 1];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
       children: [
         Text(
           '$weekday, ${date.day} $month',
@@ -93,8 +93,9 @@ class DashboardScreen extends StatelessWidget {
               : '●  Пример данных активности',
           style: const TextStyle(fontSize: 11, color: AppColors.green),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           child: Column(
             children: [
               Row(
@@ -109,35 +110,31 @@ class DashboardScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _EnergyValue(value: '$kcal', label: 'Съедено'),
-                  ),
-                  SizedBox(
-                    width: 154,
-                    height: 154,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        CustomPaint(
-                          size: const Size.square(154),
-                          painter: _EnergyArcPainter(
-                            progress: HealthCalculations.progress(
-                              kcal,
-                              user.calorieTarget + activity.burnedCalories,
-                            ),
-                          ),
-                        ),
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: SizedBox(
+                  height: 92,
+                  width: double.infinity,
+                  child: CustomPaint(
+                    painter: _EnergyArcPainter(
+                      progress: HealthCalculations.progress(
+                        kcal,
+                        user.calorieTarget + activity.burnedCalories,
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                '${remaining.abs()}',
+                                '${remaining.abs()} ккал',
                                 style: const TextStyle(
-                                  fontSize: 29,
+                                  fontSize: 28,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.ink,
                                 ),
@@ -152,9 +149,18 @@ class DashboardScreen extends StatelessWidget {
                             ),
                           ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _EnergyValue(value: '$kcal', label: 'Съедено'),
+                  ),
+                  Container(height: 28, width: 1, color: AppColors.cardOutline),
                   Expanded(
                     child: _EnergyValue(
                       value: '${activity.burnedCalories}',
@@ -186,7 +192,7 @@ class DashboardScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         AppCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: IntrinsicHeight(
@@ -223,7 +229,7 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         WaterTracker(
           volumeMl: waterMl,
           lastAddedMl: lastWaterAdditionMl,
@@ -342,9 +348,9 @@ class _EnergyArcPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(9, 9, size.width - 18, size.height - 18);
-    const start = math.pi * 0.75;
-    const sweep = math.pi * 1.5;
+    final rect = Rect.fromLTRB(7, 7, size.width - 7, size.height * 2 - 21);
+    const start = math.pi;
+    const sweep = math.pi;
     final track = Paint()
       ..color = AppColors.pale
       ..style = PaintingStyle.stroke
@@ -353,7 +359,7 @@ class _EnergyArcPainter extends CustomPainter {
     canvas.drawArc(rect, start, sweep, false, track);
     if (progress <= 0) return;
     final fill = Paint()
-      ..color = AppColors.green
+      ..color = const Color(0xFF45B98B)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 11
       ..strokeCap = StrokeCap.round;

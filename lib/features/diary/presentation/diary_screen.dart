@@ -113,7 +113,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
       byMeal.putIfAbsent(entry.meal, () => []).add(entry);
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
       children: [
         Text(
           'Дневник питания',

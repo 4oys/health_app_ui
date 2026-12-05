@@ -13,6 +13,15 @@ class WaterTracker extends StatelessWidget {
     required this.onUndo,
   });
 
+  static const _buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(10)),
+  );
+  static final _secondaryButton = OutlinedButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    shape: _buttonShape,
+    side: const BorderSide(color: AppColors.cardOutline),
+  );
+
   final int volumeMl;
   final int? lastAddedMl;
   final int goalMl;
@@ -34,6 +43,7 @@ class WaterTracker extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final progress = (volumeMl / goalMl).clamp(0.0, 1.0);
     return AppCard(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -49,7 +59,6 @@ class WaterTracker extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
@@ -95,36 +104,33 @@ class WaterTracker extends StatelessWidget {
                       : const Duration(milliseconds: 650),
                   curve: Curves.easeInOutCubic,
                   builder: (context, level, _) => CustomPaint(
-                    size: const Size(78, 117),
+                    size: const Size(66, 99),
                     painter: _BottlePainter(level),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 4,
             children: [
-              FilledButton.tonal(
+              FilledButton(
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
+                  shape: _buttonShape,
                 ),
                 onPressed: () => onAdd(250),
                 child: const Text('+250 мл'),
               ),
-              FilledButton.tonal(
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
+              OutlinedButton(
+                style: _secondaryButton,
                 onPressed: () => onAdd(500),
                 child: const Text('+500 мл'),
               ),
               OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
+                style: _secondaryButton,
                 onPressed: () => _showVolumeDialog(context),
                 child: const Text('Свой объём'),
               ),

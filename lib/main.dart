@@ -222,7 +222,7 @@ class _AccountScreenState extends State<AccountScreen> {
     appBar: AppBar(leading: BackButton(onPressed: widget.onBack)),
     body: SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
         children: [
           const Text(
             'ANVIA',
@@ -379,7 +379,7 @@ class _SetupScreenState extends State<SetupScreen> {
     body: SafeArea(
       child: ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
         children: [
           Text(
             widget.editing ? 'Редактировать профиль' : 'Настройка профиля',
@@ -779,13 +779,24 @@ class _AppShellState extends State<AppShell> {
         child: Image.asset('assets/logo.png'),
       ),
       titleSpacing: 0,
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      title: Row(
         children: [
-          const Text('ANVIA', style: TextStyle(fontSize: 11)),
-          Text(
-            ['Главная', 'Дневник', 'Аналитика', 'Профиль'][tab],
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          const Text(
+            'ANVIA',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(width: 10),
+          const SizedBox(
+            height: 22,
+            child: VerticalDivider(width: 1, color: AppColors.cardOutline),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              ['Главная', 'Дневник', 'Аналитика', 'Профиль'][tab],
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -884,29 +895,39 @@ class _AppShellState extends State<AppShell> {
         ),
       ],
     ),
-    bottomNavigationBar: NavigationBar(
-      backgroundColor: AppColors.background,
-      indicatorColor: AppColors.mint,
-      selectedIndex: tab,
-      onDestinationSelected: (value) => setState(() => tab = value),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.monitor_heart_outlined),
-          label: 'Главная',
+    bottomNavigationBar: DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.cardOutline)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 1),
+        child: NavigationBar(
+          height: 68,
+          backgroundColor: AppColors.field,
+          surfaceTintColor: Colors.transparent,
+          indicatorColor: AppColors.mint,
+          selectedIndex: tab,
+          onDestinationSelected: (value) => setState(() => tab = value),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.monitor_heart_outlined),
+              label: 'Главная',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.restaurant_outlined),
+              label: 'Дневник',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.analytics_outlined),
+              label: 'Аналитика',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.account_circle_outlined),
+              label: 'Профиль',
+            ),
+          ],
         ),
-        NavigationDestination(
-          icon: Icon(Icons.restaurant_outlined),
-          label: 'Дневник',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.analytics_outlined),
-          label: 'Аналитика',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.account_circle_outlined),
-          label: 'Профиль',
-        ),
-      ],
+      ),
     ),
   );
 }
@@ -927,7 +948,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       widget.user.heightCm,
     );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
       children: [
         Text(
           'Аналитика и здоровье',
@@ -1123,7 +1144,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _ => '',
     };
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
       children: [
         Text('Мой профиль', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 16),

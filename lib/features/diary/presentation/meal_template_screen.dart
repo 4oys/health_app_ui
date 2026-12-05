@@ -93,7 +93,7 @@ class _MealTemplateScreenState extends State<MealTemplateScreen> {
       appBar: AppBar(title: const Text('Шаблоны приёмов пищи')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(18),
           children: [
             const Text('Шаблон задаёт карточки для выбранных дней недели.'),
             const SizedBox(height: 16),
@@ -305,7 +305,7 @@ class _TemplateEditorState extends State<_TemplateEditor> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(18),
                 sliver: SliverMainAxisGroup(
                   slivers: [
                     SliverList.list(

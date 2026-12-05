@@ -14,7 +14,7 @@ class HelpScreen extends StatelessWidget {
     ),
     body: SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
         children: const [
           Text(
             'Частые вопросы',
