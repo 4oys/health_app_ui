@@ -10,11 +10,13 @@ class LocalHealthStore {
 
   final Database database;
 
+  static const defaultWaterGoalMl = 2000;
+
   static Future<LocalHealthStore> open() async {
     return LocalHealthStore(
       await openDatabase(
         '${await getDatabasesPath()}/anvia_local.db',
-        version: 3,
+        version: 4,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
@@ -25,6 +27,7 @@ class LocalHealthStore {
             await _createTemplates(db);
             if (from == 2) await _migrateTemplates(db);
           }
+          if (from < 4) await _createWaterSettings(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -56,9 +59,27 @@ class LocalHealthStore {
           )
         ''');
           await _createTemplates(db);
+          await _createWaterSettings(db);
         },
       ),
     );
+  }
+
+  static Future<void> _createWaterSettings(Database db) => db.execute(
+    'CREATE TABLE water_settings (id INTEGER PRIMARY KEY CHECK (id = 1), '
+    'goal_ml INTEGER NOT NULL CHECK (goal_ml BETWEEN 1 AND 100000))',
+  );
+
+  Future<int> loadWaterGoal() async {
+    final rows = await database.query('water_settings', limit: 1);
+    return rows.isEmpty ? defaultWaterGoalMl : rows.single['goal_ml'] as int;
+  }
+
+  Future<void> saveWaterGoal(int goalMl) async {
+    await database.insert('water_settings', {
+      'id': 1,
+      'goal_ml': goalMl,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static Future<void> _createTemplates(Database db) => db.execute(

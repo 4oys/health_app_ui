@@ -15,6 +15,8 @@ class DashboardScreen extends StatelessWidget {
     required this.activity,
     required this.date,
     required this.waterMl,
+    required this.waterGoalMl,
+    required this.onWaterGoalChanged,
     required this.onAddWater,
     required this.onUndoWater,
     this.healthConnected = false,
@@ -27,6 +29,8 @@ class DashboardScreen extends StatelessWidget {
   final bool healthSyncEnabled;
   final DateTime date;
   final int waterMl;
+  final int waterGoalMl;
+  final ValueChanged<int> onWaterGoalChanged;
   final ValueChanged<int> onAddWater;
   final VoidCallback onUndoWater;
 
@@ -289,7 +293,13 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
-        WaterTracker(volumeMl: waterMl, onAdd: onAddWater, onUndo: onUndoWater),
+        WaterTracker(
+          volumeMl: waterMl,
+          goalMl: waterGoalMl,
+          onGoalChanged: onWaterGoalChanged,
+          onAdd: onAddWater,
+          onUndo: onUndoWater,
+        ),
       ],
     );
   }

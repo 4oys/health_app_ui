@@ -24,6 +24,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
   bool busy = false;
   final entries = <FoodEntry>[];
   final water = <String, int>{};
+  int waterGoalMl = LocalHealthStore.defaultWaterGoalMl;
   MealTemplates templates = const MealTemplates();
 
   @override
@@ -38,6 +39,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
       final saved = await local.loadProfile();
       final savedEntries = await local.loadEntries();
       final savedWater = await local.loadWater();
+      final savedWaterGoal = await local.loadWaterGoal();
       final savedTemplates = await local.loadTemplates();
       if (!mounted) return;
       setState(() {
@@ -48,6 +50,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
         water
           ..clear()
           ..addAll(savedWater);
+        waterGoalMl = savedWaterGoal;
         templates = savedTemplates;
         step = saved.active ? 4 : 0;
       });
@@ -133,6 +136,8 @@ class _HealthUiAppState extends State<HealthUiApp> {
         store: store!,
         entries: entries,
         water: water,
+        waterGoalMl: waterGoalMl,
+        onWaterGoalChanged: (value) => setState(() => waterGoalMl = value),
         templates: templates,
         onTemplatesChanged: (value) => setState(() => templates = value),
         onProfileChanged: (value) => setState(() => profile = value),
@@ -605,6 +610,8 @@ class AppShell extends StatefulWidget {
     required this.store,
     required this.entries,
     required this.water,
+    required this.waterGoalMl,
+    required this.onWaterGoalChanged,
     required this.templates,
     required this.onTemplatesChanged,
     required this.onProfileChanged,
@@ -612,6 +619,8 @@ class AppShell extends StatefulWidget {
   final LocalHealthStore store;
   final List<FoodEntry> entries;
   final Map<String, int> water;
+  final int waterGoalMl;
+  final ValueChanged<int> onWaterGoalChanged;
   final MealTemplates templates;
   final ValueChanged<MealTemplates> onTemplatesChanged;
   final ValueChanged<UserProfile> onProfileChanged;
@@ -776,6 +785,11 @@ class _AppShellState extends State<AppShell> {
           activity: activity,
           date: date,
           waterMl: widget.water[LocalHealthStore.dayKey(date)] ?? 0,
+          waterGoalMl: widget.waterGoalMl,
+          onWaterGoalChanged: (goalMl) => write(() async {
+            await widget.store.saveWaterGoal(goalMl);
+            if (mounted) widget.onWaterGoalChanged(goalMl);
+          }),
           onAddWater: changeWater,
           onUndoWater: () => changeWater(-250),
         ),

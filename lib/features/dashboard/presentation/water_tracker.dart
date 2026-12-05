@@ -6,21 +6,23 @@ class WaterTracker extends StatelessWidget {
   const WaterTracker({
     super.key,
     required this.volumeMl,
+    required this.goalMl,
+    required this.onGoalChanged,
     required this.onAdd,
     required this.onUndo,
   });
 
-  static const _goalMl = 2000;
-
   final int volumeMl;
+  final int goalMl;
+  final ValueChanged<int> onGoalChanged;
   final ValueChanged<int> onAdd;
   final VoidCallback onUndo;
 
-  Future<void> _addCustomVolume(BuildContext context) async {
-    final onSubmit = onAdd;
+  Future<void> _showVolumeDialog(BuildContext context, {int? goal}) async {
+    final onSubmit = goal == null ? onAdd : onGoalChanged;
     final volume = await showDialog<int>(
       context: context,
-      builder: (_) => const _CustomVolumeDialog(),
+      builder: (_) => _VolumeDialog(initialGoal: goal),
     );
     if (context.mounted && volume != null) onSubmit(volume);
   }
@@ -28,7 +30,7 @@ class WaterTracker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final progress = (volumeMl / _goalMl).clamp(0.0, 1.0);
+    final progress = (volumeMl / goalMl).clamp(0.0, 1.0);
     return WhiteCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,12 +55,26 @@ class WaterTracker extends StatelessWidget {
                   children: [
                     Text('$volumeMl мл', style: theme.headlineMedium),
                     const SizedBox(height: 2),
-                    const Text('Цель на день: 2 л'),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        alignment: AlignmentDirectional.centerStart,
+                      ),
+                      onPressed: () => _showVolumeDialog(context, goal: goalMl),
+                      child: Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('Цель на день: $goalMl мл'),
+                          const Icon(Icons.edit_outlined, size: 16),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       progress == 1
                           ? 'Цель достигнута'
-                          : 'Осталось ${_goalMl - volumeMl} мл',
+                          : 'Осталось ${goalMl - volumeMl} мл',
                       style: const TextStyle(
                         color: AppColors.green,
                         fontWeight: FontWeight.w600,
@@ -97,7 +113,7 @@ class WaterTracker extends StatelessWidget {
                 child: const Text('+500 мл'),
               ),
               OutlinedButton(
-                onPressed: () => _addCustomVolume(context),
+                onPressed: () => _showVolumeDialog(context),
                 child: const Text('Свой объём'),
               ),
             ],
@@ -108,39 +124,61 @@ class WaterTracker extends StatelessWidget {
   }
 }
 
-class _CustomVolumeDialog extends StatefulWidget {
-  const _CustomVolumeDialog();
+class _VolumeDialog extends StatefulWidget {
+  const _VolumeDialog({this.initialGoal});
+
+  final int? initialGoal;
 
   @override
-  State<_CustomVolumeDialog> createState() => _CustomVolumeDialogState();
+  State<_VolumeDialog> createState() => _VolumeDialogState();
 }
 
-class _CustomVolumeDialogState extends State<_CustomVolumeDialog> {
+class _VolumeDialogState extends State<_VolumeDialog> {
   final _form = GlobalKey<FormState>();
-  int? _volume;
+  late final _initialText = widget.initialGoal?.toString() ?? '';
+  late final _controller = TextEditingController.fromValue(
+    TextEditingValue(
+      text: _initialText,
+      selection: TextSelection(
+        baseOffset: 0,
+        extentOffset: _initialText.length,
+      ),
+    ),
+  );
+  bool get _editingGoal => widget.initialGoal != null;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   void _save() {
-    if (_form.currentState!.validate()) Navigator.pop(context, _volume);
+    if (_form.currentState!.validate()) {
+      Navigator.pop(context, int.parse(_controller.text.trim()));
+    }
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Свой объём'),
+    title: Text(_editingGoal ? 'Цель на день' : 'Свой объём'),
     scrollable: true,
     content: Form(
       key: _form,
       child: TextFormField(
+        controller: _controller,
         autofocus: true,
         keyboardType: TextInputType.number,
         textInputAction: TextInputAction.done,
-        decoration: const InputDecoration(hintText: 'Сколько выпили, мл'),
-        validator: (_) {
-          final volume = _volume;
+        decoration: InputDecoration(
+          hintText: _editingGoal ? 'Цель в мл' : 'Сколько выпили, мл',
+        ),
+        validator: (value) {
+          final volume = int.tryParse(value?.trim() ?? '');
           return volume != null && volume > 0 && volume <= 100000
               ? null
               : 'Введите целое число от 1 до 100 000 мл';
         },
-        onChanged: (value) => _volume = int.tryParse(value),
         onFieldSubmitted: (_) => _save(),
       ),
     ),
@@ -149,7 +187,10 @@ class _CustomVolumeDialogState extends State<_CustomVolumeDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Отмена'),
       ),
-      FilledButton(onPressed: _save, child: const Text('Добавить')),
+      FilledButton(
+        onPressed: _save,
+        child: Text(_editingGoal ? 'Сохранить' : 'Добавить'),
+      ),
     ],
   );
 }
