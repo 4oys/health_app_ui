@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme.dart';
 import '../../health/domain/calculations.dart';
 import '../../health/domain/models.dart';
+import 'water_tracker.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -288,67 +289,7 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
-        WhiteCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.water_drop_outlined, color: AppColors.blue),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Вода за день',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '$waterMl / 2000 мл',
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(
-                value: (waterMl / 2000).clamp(0.0, 1.0),
-                minHeight: 9,
-                color: AppColors.blue,
-                backgroundColor: AppColors.pale,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Цель на день: 2 л',
-                style: TextStyle(fontSize: 12, color: AppColors.muted),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => onAddWater(250),
-                    child: const Text('+ 250 мл'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => onAddWater(500),
-                    child: const Text('+ 500 мл'),
-                  ),
-                  if (waterMl > 0)
-                    IconButton(
-                      onPressed: onUndoWater,
-                      tooltip: 'Убрать 250 мл',
-                      icon: const Icon(Icons.undo),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        WaterTracker(volumeMl: waterMl, onAdd: onAddWater, onUndo: onUndoWater),
       ],
     );
   }
