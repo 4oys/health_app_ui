@@ -242,10 +242,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
                       fat: entry.fat,
                       carbs: entry.carbs,
                     ),
-                    if (entry.foodWater case final water?) ...[
-                      const SizedBox(height: 4),
-                      Text('Вода в продукте: ${formatGrams(water)} г'),
-                    ],
                   ],
                 ),
               ),

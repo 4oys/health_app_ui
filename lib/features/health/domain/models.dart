@@ -67,7 +67,6 @@ class Product {
     required this.carbs,
     this.barcode = '',
     this.brand = '',
-    this.waterPer100g,
   });
   final int id;
   final String name;
@@ -77,7 +76,6 @@ class Product {
   final double carbs;
   final String barcode;
   final String brand;
-  final double? waterPer100g;
 }
 
 double? parsePortionGrams(String text) {
@@ -106,8 +104,6 @@ class FoodEntry {
   double get protein => product.protein * grams / 100;
   double get fat => product.fat * grams / 100;
   double get carbs => product.carbs * grams / 100;
-  double? get foodWater =>
-      product.waterPer100g == null ? null : product.waterPer100g! * grams / 100;
 }
 
 class WeightRecord {

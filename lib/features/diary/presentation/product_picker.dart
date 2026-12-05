@@ -339,13 +339,6 @@ class _ProductPickerState extends State<_ProductPicker> {
                               fat: product.fat,
                               carbs: product.carbs,
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              product.waterPer100g == null
-                                  ? 'Вода: нет данных'
-                                  : 'Вода: ${formatGrams(product.waterPer100g!)} г на 100 г',
-                              style: const TextStyle(color: AppColors.muted),
-                            ),
                           ],
                         ),
                       ),

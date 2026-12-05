@@ -190,7 +190,6 @@ class LocalHealthStore {
     'fat': entry.product.fat,
     'carbs': entry.product.carbs,
     'barcode': entry.product.barcode,
-    'food_water': entry.product.waterPer100g,
   };
 
   Future<List<FoodEntry>> loadEntries() async {
@@ -210,7 +209,6 @@ class LocalHealthStore {
             fat: (row['fat'] as num).toDouble(),
             carbs: (row['carbs'] as num).toDouble(),
             barcode: row['barcode'] as String,
-            waterPer100g: (row['food_water'] as num?)?.toDouble(),
           ),
         ),
     ];

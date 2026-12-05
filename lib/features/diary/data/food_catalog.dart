@@ -96,7 +96,6 @@ class FoodCatalog {
     final protein = nutrient('proteins_100g');
     final fat = nutrient('fat_100g');
     final carbs = nutrient('carbohydrates_100g');
-    final water = nutrient('water_100g');
     if (code.isEmpty ||
         name.isEmpty ||
         energy == null ||
@@ -114,7 +113,6 @@ class FoodCatalog {
       carbs: carbs,
       barcode: code,
       brand: brand,
-      waterPer100g: water != null && water <= 100 ? water : null,
     );
   }
 }
