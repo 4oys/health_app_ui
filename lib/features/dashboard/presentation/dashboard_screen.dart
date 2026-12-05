@@ -173,19 +173,19 @@ class DashboardScreen extends StatelessWidget {
               const Divider(height: 1, color: AppColors.cardOutline),
               const SizedBox(height: 12),
               _Macro(
-                'Белки',
+                NutrientStyle.protein,
                 HealthCalculations.totalProtein(entries),
                 140 * macroScale,
               ),
               const SizedBox(height: 8),
               _Macro(
-                'Жиры',
+                NutrientStyle.fat,
                 HealthCalculations.totalFat(entries),
                 70 * macroScale,
               ),
               const SizedBox(height: 8),
               _Macro(
-                'Углеводы',
+                NutrientStyle.carbs,
                 HealthCalculations.totalCarbs(entries),
                 260 * macroScale,
               ),
@@ -372,8 +372,8 @@ class _EnergyArcPainter extends CustomPainter {
 }
 
 class _Macro extends StatelessWidget {
-  const _Macro(this.label, this.value, this.target);
-  final String label;
+  const _Macro(this.nutrient, this.value, this.target);
+  final NutrientStyle nutrient;
   final double value;
   final double target;
   @override
@@ -381,7 +381,13 @@ class _Macro extends StatelessWidget {
     children: [
       Expanded(
         flex: 3,
-        child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+        child: Text(
+          nutrient.label,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: nutrient.foreground,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
       const SizedBox(width: 6),
       Expanded(
@@ -390,8 +396,8 @@ class _Macro extends StatelessWidget {
           value: HealthCalculations.progress(value, target),
           minHeight: 6,
           borderRadius: BorderRadius.circular(6),
-          color: AppColors.green,
-          backgroundColor: AppColors.pale,
+          color: nutrient.foreground,
+          backgroundColor: nutrient.background,
         ),
       ),
       const SizedBox(width: 6),
@@ -400,7 +406,8 @@ class _Macro extends StatelessWidget {
         child: Text(
           '${value.round()} / ${target.round()} г',
           textAlign: TextAlign.end,
-          style: Theme.of(context).textTheme.labelSmall,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: nutrient.foreground),
         ),
       ),
     ],

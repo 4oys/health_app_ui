@@ -14,6 +14,18 @@ class AppColors {
   static const blue = Color(0xFF2868D9);
 }
 
+enum NutrientStyle {
+  protein('Белки', Color(0xFFE7F0FD), Color(0xFF214F89)),
+  fat('Жиры', Color(0xFFFFEFE3), Color(0xFF8A421C)),
+  carbs('Углеводы', AppColors.mint, AppColors.green);
+
+  const NutrientStyle(this.label, this.background, this.foreground);
+
+  final String label;
+  final Color background;
+  final Color foreground;
+}
+
 ThemeData buildTheme() {
   return ThemeData(
     useMaterial3: true,
