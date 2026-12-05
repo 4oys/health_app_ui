@@ -389,7 +389,6 @@ class _PortionDialogState extends State<_PortionDialog> {
                 if (grams != null) save(grams);
               },
               decoration: InputDecoration(
-                suffixText: 'г',
                 errorText: failed
                     ? 'Не удалось сохранить порцию'
                     : grams == null && controller.text.isNotEmpty

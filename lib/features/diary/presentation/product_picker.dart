@@ -46,6 +46,8 @@ class _ProductPicker extends StatefulWidget {
 }
 
 class _ProductPickerState extends State<_ProductPicker> {
+  static const _labelInset = 12.0;
+
   final search = TextEditingController();
   final grams = TextEditingController(text: '100');
   final api = FoodCatalog();
@@ -287,6 +289,11 @@ class _ProductPickerState extends State<_ProductPicker> {
                                 );
                                 if (mounted && code != null) await lookup(code);
                               },
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _labelInset,
+                          ),
+                        ),
                         child: const Text('Ввести штрихкод'),
                       ),
                     ),
@@ -336,7 +343,10 @@ class _ProductPickerState extends State<_ProductPicker> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const Text('Сколько граммов?'),
+                      const Padding(
+                        padding: EdgeInsetsDirectional.only(start: _labelInset),
+                        child: Text('Сколько граммов?'),
+                      ),
                       const SizedBox(height: 6),
                       TextField(
                         controller: grams,
@@ -344,7 +354,6 @@ class _ProductPickerState extends State<_ProductPicker> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(suffixText: 'г'),
                       ),
                       const SizedBox(height: 8),
                       FilledButton.tonalIcon(
