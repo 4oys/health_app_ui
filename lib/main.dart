@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -632,7 +634,45 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int tab = 0;
-  DateTime date = DateTime.now();
+  DateTime _today = DateUtils.dateOnly(DateTime.now());
+  DateTime? _selectedDate;
+  Timer? _midnightTimer;
+  late final AppLifecycleListener _lifecycle;
+
+  DateTime get date => _selectedDate ?? _today;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshToday);
+    _refreshToday();
+  }
+
+  @override
+  void dispose() {
+    _midnightTimer?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _refreshToday() {
+    final now = DateTime.now();
+    final today = DateUtils.dateOnly(now);
+    if (!DateUtils.isSameDay(_today, today)) {
+      setState(() {
+        _today = today;
+        if (DateUtils.isSameDay(_selectedDate, today)) _selectedDate = null;
+      });
+    }
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    _midnightTimer?.cancel();
+    _midnightTimer = Timer(midnight.difference(now), _refreshToday);
+  }
+
+  void _selectDate(DateTime value) => setState(() {
+    _selectedDate = DateUtils.isSameDay(value, _today) ? null : value;
+  });
+
   List<FoodEntry> get entries => widget.entries;
   Future<void> pendingWrite = Future<void>.value();
   bool exiting = false;
@@ -693,7 +733,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   void changeWater({int? additionMl}) {
-    final day = date;
+    final day = _selectedDate ?? DateTime.now();
     write(() async {
       widget.water[LocalHealthStore.dayKey(day)] = additionMl == null
           ? await widget.store.undoWater(day)
@@ -764,7 +804,7 @@ class _AppShellState extends State<AppShell> {
                 lastDate: DateTime.now(),
                 locale: const Locale('ru'),
               );
-              if (selected != null) setState(() => date = selected);
+              if (mounted && selected != null) _selectDate(selected);
             },
           ),
         if (tab != 3)
@@ -802,7 +842,7 @@ class _AppShellState extends State<AppShell> {
               .toList(),
           catalog: _catalog,
           date: date,
-          onDateSelected: (value) => setState(() => date = value),
+          onDateSelected: _selectDate,
           plannedMeals: widget.templates.forDate(date),
           onAddEntries: (items) => write(() async {
             await widget.store.addEntries(items);

@@ -40,12 +40,13 @@ class WaterTracker extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text('Вода за день', style: theme.titleLarge)),
-              if (lastAddedMl case final amount?)
-                IconButton(
-                  onPressed: onUndo,
-                  tooltip: 'Отменить добавление $amount мл',
-                  icon: const Icon(Icons.undo),
-                ),
+              IconButton(
+                onPressed: lastAddedMl == null ? null : onUndo,
+                tooltip: lastAddedMl == null
+                    ? 'Нет добавлений для отмены'
+                    : 'Отменить добавление $lastAddedMl мл',
+                icon: const Icon(Icons.undo),
+              ),
             ],
           ),
           const SizedBox(height: 8),
