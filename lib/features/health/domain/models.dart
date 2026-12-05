@@ -137,15 +137,53 @@ class ActivityRecord {
 
 const defaultMeals = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
 
-class MealTemplates {
-  const MealTemplates({
-    this.weekdays = defaultMeals,
-    this.weekends = defaultMeals,
+class MealTemplate {
+  const MealTemplate({
+    required this.id,
+    required this.name,
+    required this.meals,
+    required this.days,
   });
 
-  final List<String> weekdays;
-  final List<String> weekends;
+  final String id;
+  final String name;
+  final List<String> meals;
+  final Set<int> days;
 
-  List<String> forDate(DateTime date) =>
-      date.weekday >= DateTime.saturday ? weekends : weekdays;
+  MealTemplate withoutDays(Set<int> assigned) => MealTemplate(
+    id: id,
+    name: name,
+    meals: meals,
+    days: days.difference(assigned),
+  );
+}
+
+class MealTemplates {
+  const MealTemplates({this.custom = const []});
+
+  final List<MealTemplate> custom;
+
+  List<String> forDate(DateTime date) {
+    for (final template in custom) {
+      if (template.days.contains(date.weekday)) return template.meals;
+    }
+    return defaultMeals;
+  }
+
+  MealTemplates assign(MealTemplate updated) => MealTemplates(
+    custom: [
+      for (final template in custom)
+        template.id == updated.id
+            ? updated
+            : template.withoutDays(updated.days),
+      if (!custom.any((template) => template.id == updated.id)) updated,
+    ],
+  );
+
+  MealTemplates remove(String id) => MealTemplates(
+    custom: [
+      for (final template in custom)
+        if (template.id != id) template,
+    ],
+  );
 }

@@ -415,23 +415,29 @@ class _DayButton extends StatelessWidget {
   }
 }
 
-Future<String?> showMealNameDialog(BuildContext context) => showDialog<String>(
+Future<String?> showMealNameDialog(
+  BuildContext context, {
+  String initialName = '',
+}) => showDialog<String>(
   context: context,
-  builder: (_) => const _MealNameDialog(),
+  builder: (_) => _MealNameDialog(initialName: initialName),
 );
 
 class _MealNameDialog extends StatefulWidget {
-  const _MealNameDialog();
+  const _MealNameDialog({required this.initialName});
+
+  final String initialName;
   @override
   State<_MealNameDialog> createState() => _MealNameDialogState();
 }
 
 class _MealNameDialogState extends State<_MealNameDialog> {
-  String name = '';
+  late String name = widget.initialName;
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Название приёма пищи'),
-    content: TextField(
+    content: TextFormField(
+      initialValue: widget.initialName,
       autofocus: true,
       maxLength: 40,
       textCapitalization: TextCapitalization.sentences,

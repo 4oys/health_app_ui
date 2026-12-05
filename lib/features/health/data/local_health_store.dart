@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:sqflite/sqflite.dart';
 
 import '../domain/models.dart';
@@ -13,13 +14,16 @@ class LocalHealthStore {
     return LocalHealthStore(
       await openDatabase(
         '${await getDatabasesPath()}/anvia_local.db',
-        version: 2,
+        version: 3,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
               'ALTER TABLE food_entries ADD COLUMN food_water REAL',
             );
+          }
+          if (from < 3) {
             await _createTemplates(db);
+            if (from == 2) await _migrateTemplates(db);
           }
         },
         onCreate: (db, _) async {
@@ -58,29 +62,72 @@ class LocalHealthStore {
   }
 
   static Future<void> _createTemplates(Database db) => db.execute(
-    'CREATE TABLE meal_templates (id INTEGER PRIMARY KEY CHECK (id = 1), '
-    'weekdays TEXT NOT NULL, weekends TEXT NOT NULL)',
+    'CREATE TABLE weekly_meal_templates (id TEXT PRIMARY KEY, '
+    'name TEXT NOT NULL, meals TEXT NOT NULL, days TEXT NOT NULL)',
   );
 
+  static Map<String, Object> _templateRow(MealTemplate template) => {
+    'id': template.id,
+    'name': template.name,
+    'meals': jsonEncode(template.meals),
+    'days': jsonEncode(template.days.toList()..sort()),
+  };
+
+  static Future<void> _migrateTemplates(Database db) async {
+    final rows = await db.query('meal_templates', limit: 1);
+    if (rows.isEmpty) return;
+    final row = rows.single;
+    for (final group in [
+      (key: 'weekdays', name: 'Будни', days: {1, 2, 3, 4, 5}),
+      (key: 'weekends', name: 'Выходные', days: {6, 7}),
+    ]) {
+      final meals = List<String>.from(
+        jsonDecode(row[group.key] as String) as List,
+      );
+      if (listEquals(meals, defaultMeals)) continue;
+      await db.insert(
+        'weekly_meal_templates',
+        _templateRow(
+          MealTemplate(
+            id: group.key,
+            name: group.name,
+            meals: meals,
+            days: group.days,
+          ),
+        ),
+      );
+    }
+  }
+
   Future<MealTemplates> loadTemplates() async {
-    final rows = await database.query('meal_templates', limit: 1);
-    if (rows.isEmpty) return const MealTemplates();
+    final rows = await database.query(
+      'weekly_meal_templates',
+      orderBy: 'rowid',
+    );
     return MealTemplates(
-      weekdays: List<String>.from(
-        jsonDecode(rows.single['weekdays'] as String) as List,
-      ),
-      weekends: List<String>.from(
-        jsonDecode(rows.single['weekends'] as String) as List,
-      ),
+      custom: [
+        for (final row in rows)
+          MealTemplate(
+            id: row['id'] as String,
+            name: row['name'] as String,
+            meals: List<String>.from(
+              jsonDecode(row['meals'] as String) as List,
+            ),
+            days: Set<int>.from(jsonDecode(row['days'] as String) as List),
+          ),
+      ],
     );
   }
 
   Future<void> saveTemplates(MealTemplates templates) async {
-    await database.insert('meal_templates', {
-      'id': 1,
-      'weekdays': jsonEncode(templates.weekdays),
-      'weekends': jsonEncode(templates.weekends),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await database.transaction((txn) async {
+      final batch = txn.batch();
+      batch.delete('weekly_meal_templates');
+      for (final template in templates.custom) {
+        batch.insert('weekly_meal_templates', _templateRow(template));
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   static String dayKey(DateTime date) => DateTime(
