@@ -23,7 +23,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
   LocalHealthStore? store;
   bool busy = false;
   final entries = <FoodEntry>[];
-  final water = <String, int>{};
+  final water = <String, WaterIntake>{};
   int waterGoalMl = LocalHealthStore.defaultWaterGoalMl;
   MealTemplates templates = const MealTemplates();
 
@@ -618,7 +618,7 @@ class AppShell extends StatefulWidget {
   });
   final LocalHealthStore store;
   final List<FoodEntry> entries;
-  final Map<String, int> water;
+  final Map<String, WaterIntake> water;
   final int waterGoalMl;
   final ValueChanged<int> onWaterGoalChanged;
   final MealTemplates templates;
@@ -692,11 +692,12 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  void changeWater(int delta) {
+  void changeWater({int? additionMl}) {
     final day = date;
     write(() async {
-      widget.water[LocalHealthStore.dayKey(day)] = await widget.store
-          .changeWater(day, delta);
+      widget.water[LocalHealthStore.dayKey(day)] = additionMl == null
+          ? await widget.store.undoWater(day)
+          : await widget.store.addWater(day, additionMl);
     });
   }
 
@@ -784,14 +785,16 @@ class _AppShellState extends State<AppShell> {
               .toList(),
           activity: activity,
           date: date,
-          waterMl: widget.water[LocalHealthStore.dayKey(date)] ?? 0,
+          waterMl: widget.water[LocalHealthStore.dayKey(date)]?.volumeMl ?? 0,
+          lastWaterAdditionMl:
+              widget.water[LocalHealthStore.dayKey(date)]?.lastAddedMl,
           waterGoalMl: widget.waterGoalMl,
           onWaterGoalChanged: (goalMl) => write(() async {
             await widget.store.saveWaterGoal(goalMl);
             if (mounted) widget.onWaterGoalChanged(goalMl);
           }),
-          onAddWater: changeWater,
-          onUndoWater: () => changeWater(-250),
+          onAddWater: (amountMl) => changeWater(additionMl: amountMl),
+          onUndoWater: changeWater,
         ),
         DiaryScreen(
           entries: entries

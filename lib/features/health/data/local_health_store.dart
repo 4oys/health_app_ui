@@ -5,6 +5,8 @@ import 'package:sqflite/sqflite.dart';
 
 import '../domain/models.dart';
 
+typedef WaterIntake = ({int volumeMl, int? lastAddedMl});
+
 class LocalHealthStore {
   LocalHealthStore(this.database);
 
@@ -16,7 +18,7 @@ class LocalHealthStore {
     return LocalHealthStore(
       await openDatabase(
         '${await getDatabasesPath()}/anvia_local.db',
-        version: 4,
+        version: 5,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
@@ -28,6 +30,7 @@ class LocalHealthStore {
             if (from == 2) await _migrateTemplates(db);
           }
           if (from < 4) await _createWaterSettings(db);
+          if (from < 5) await _createWaterAdditions(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -60,8 +63,19 @@ class LocalHealthStore {
         ''');
           await _createTemplates(db);
           await _createWaterSettings(db);
+          await _createWaterAdditions(db);
         },
       ),
+    );
+  }
+
+  static Future<void> _createWaterAdditions(Database db) async {
+    await db.execute(
+      'CREATE TABLE water_additions (sequence INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'day TEXT NOT NULL, amount_ml INTEGER NOT NULL CHECK (amount_ml > 0))',
+    );
+    await db.execute(
+      'CREATE INDEX water_additions_day ON water_additions(day, sequence)',
     );
   }
 
@@ -269,22 +283,67 @@ class LocalHealthStore {
     );
   }
 
-  Future<Map<String, int>> loadWater() async => {
-    for (final row in await database.query('water'))
-      row['day'] as String: row['volume'] as int,
+  static const _selectWater = '''
+    SELECT water.day, water.volume, water_additions.sequence,
+           water_additions.amount_ml
+    FROM water
+    LEFT JOIN water_additions ON water_additions.sequence = (
+      SELECT sequence FROM water_additions
+      WHERE day = water.day
+      ORDER BY sequence DESC LIMIT 1
+    )
+  ''';
+
+  static WaterIntake _readWater(Map<String, Object?>? row) => (
+    volumeMl: row?['volume'] as int? ?? 0,
+    lastAddedMl: row?['amount_ml'] as int?,
+  );
+
+  Future<Map<String, WaterIntake>> loadWater() async => {
+    for (final row in await database.rawQuery(_selectWater))
+      row['day'] as String: _readWater(row),
   };
 
-  Future<int> changeWater(DateTime date, int delta) async {
+  Future<WaterIntake> addWater(DateTime date, int amountMl) =>
+      _changeWater(date, additionMl: amountMl);
+
+  Future<WaterIntake> undoWater(DateTime date) => _changeWater(date);
+
+  Future<WaterIntake> _changeWater(DateTime date, {int? additionMl}) async {
     final key = dayKey(date);
     return database.transaction((txn) async {
-      final rows = await txn.query('water', where: 'day = ?', whereArgs: [key]);
-      final current = rows.isEmpty ? 0 : rows.single['volume'] as int;
-      final volume = (current + delta).clamp(0, 100000);
+      final rows = await txn.rawQuery('$_selectWater WHERE water.day = ?', [
+        key,
+      ]);
+      final row = rows.firstOrNull;
+      final current = _readWater(row);
+      final appliedMl = additionMl?.clamp(0, 100000 - current.volumeMl);
+      final int volume;
+      if (appliedMl != null) {
+        if (appliedMl == 0) return current;
+        await txn.insert('water_additions', {
+          'day': key,
+          'amount_ml': appliedMl,
+        });
+        volume = current.volumeMl + appliedMl;
+      } else {
+        final lastAmount = current.lastAddedMl;
+        if (lastAmount == null) return current;
+        await txn.delete(
+          'water_additions',
+          where: 'sequence = ?',
+          whereArgs: [row!['sequence']],
+        );
+        volume = current.volumeMl - lastAmount;
+      }
       await txn.insert('water', {
         'day': key,
         'volume': volume,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
-      return volume;
+      final updated = await txn.rawQuery('$_selectWater WHERE water.day = ?', [
+        key,
+      ]);
+      return _readWater(updated.single);
     });
   }
 }

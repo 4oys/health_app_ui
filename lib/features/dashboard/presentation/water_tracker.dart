@@ -6,6 +6,7 @@ class WaterTracker extends StatelessWidget {
   const WaterTracker({
     super.key,
     required this.volumeMl,
+    required this.lastAddedMl,
     required this.goalMl,
     required this.onGoalChanged,
     required this.onAdd,
@@ -13,6 +14,7 @@ class WaterTracker extends StatelessWidget {
   });
 
   final int volumeMl;
+  final int? lastAddedMl;
   final int goalMl;
   final ValueChanged<int> onGoalChanged;
   final ValueChanged<int> onAdd;
@@ -38,10 +40,10 @@ class WaterTracker extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text('Вода за день', style: theme.titleLarge)),
-              if (volumeMl > 0)
+              if (lastAddedMl case final amount?)
                 IconButton(
                   onPressed: onUndo,
-                  tooltip: 'Убрать 250 мл',
+                  tooltip: 'Отменить добавление $amount мл',
                   icon: const Icon(Icons.undo),
                 ),
             ],
