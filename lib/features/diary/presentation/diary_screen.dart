@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme.dart';
 import '../../health/domain/models.dart';
 import 'meal_icon.dart';
+import 'nutrient_badges.dart';
 import 'product_picker.dart';
 
 class DiaryScreen extends StatefulWidget {
@@ -217,7 +218,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(entry.product.name),
                       subtitle: Text(
-                        '${_formatGrams(entry.grams)} г · ${entry.kcal.round()} ккал',
+                        '${formatGrams(entry.grams)} г · ${entry.kcal.round()} ккал',
                       ),
                       onTap: () => editPortion(entry),
                       trailing: Row(
@@ -236,10 +237,14 @@ class _DiaryScreenState extends State<DiaryScreen> {
                         ],
                       ),
                     ),
-                    _NutrientBadges(entry: entry),
+                    NutrientBadges(
+                      protein: entry.protein,
+                      fat: entry.fat,
+                      carbs: entry.carbs,
+                    ),
                     if (entry.foodWater case final water?) ...[
                       const SizedBox(height: 4),
-                      Text('Вода в продукте: ${_formatGrams(water)} г'),
+                      Text('Вода в продукте: ${formatGrams(water)} г'),
                     ],
                   ],
                 ),
@@ -267,49 +272,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
       ),
     );
   }
-}
-
-String _formatGrams(double value) => value
-    .toStringAsFixed(1)
-    .replaceFirst(RegExp(r'\.0$'), '')
-    .replaceFirst('.', ',');
-
-class _NutrientBadges extends StatelessWidget {
-  const _NutrientBadges({required this.entry});
-
-  final FoodEntry entry;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 4,
-    children: [
-      for (final (label, amount, background, foreground) in [
-        (
-          'Белки',
-          entry.protein,
-          const Color(0xFFE7F0FD),
-          const Color(0xFF214F89),
-        ),
-        ('Жиры', entry.fat, const Color(0xFFFFEFE3), const Color(0xFF8A421C)),
-        ('Углеводы', entry.carbs, AppColors.mint, AppColors.green),
-      ])
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: Text(
-              '$label ${_formatGrams(amount)} г',
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: foreground),
-            ),
-          ),
-        ),
-    ],
-  );
 }
 
 class _PortionDialog extends StatefulWidget {
@@ -400,7 +362,11 @@ class _PortionDialogState extends State<_PortionDialog> {
               const SizedBox(height: 12),
               Text('${preview.kcal.round()} ккал'),
               const SizedBox(height: 6),
-              _NutrientBadges(entry: preview),
+              NutrientBadges(
+                protein: preview.protein,
+                fat: preview.fat,
+                carbs: preview.carbs,
+              ),
             ],
           ],
         ),

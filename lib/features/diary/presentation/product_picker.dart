@@ -6,6 +6,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../core/theme.dart';
 import '../../health/domain/models.dart';
 import '../data/food_catalog.dart';
+import 'nutrient_badges.dart';
 
 Future<bool> showProductPicker(
   BuildContext context, {
@@ -333,11 +334,23 @@ class _ProductPickerState extends State<_ProductPicker> {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            Text(nutrition(product)),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${product.kcal.round()} ккал на 100 г',
+                              style: const TextStyle(color: AppColors.muted),
+                            ),
+                            const SizedBox(height: 8),
+                            NutrientBadges(
+                              protein: product.protein,
+                              fat: product.fat,
+                              carbs: product.carbs,
+                            ),
+                            const SizedBox(height: 8),
                             Text(
                               product.waterPer100g == null
-                                  ? 'Вода в продукте: нет данных'
-                                  : 'Вода в продукте: ${product.waterPer100g!.toStringAsFixed(1)} г на 100 г',
+                                  ? 'Вода: нет данных'
+                                  : 'Вода: ${formatGrams(product.waterPer100g!)} г на 100 г',
+                              style: const TextStyle(color: AppColors.muted),
                             ),
                           ],
                         ),
