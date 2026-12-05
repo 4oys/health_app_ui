@@ -151,12 +151,8 @@ class _ProductPickerState extends State<_ProductPicker> {
 
   void addToDraft() {
     final product = selected;
-    final amount = double.tryParse(grams.text.trim().replaceAll(',', '.'));
-    if (product == null ||
-        amount == null ||
-        !amount.isFinite ||
-        amount <= 0 ||
-        amount > 100000) {
+    final amount = parsePortionGrams(grams.text);
+    if (product == null || amount == null) {
       setState(
         () => message = 'Введите вес от 0 до 100 000 г, не включая ноль.',
       );

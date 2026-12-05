@@ -800,7 +800,21 @@ class _AppShellState extends State<AppShell> {
           }),
           onDeleteEntry: (entry) => write(() async {
             await widget.store.deleteEntry(entry);
-            entries.remove(entry);
+            entries.removeWhere(
+              (item) =>
+                  item.id == entry.id &&
+                  DateUtils.isSameDay(item.date, entry.date),
+            );
+          }),
+          onEditPortion: (entry, grams) => write(() async {
+            final index = entries.indexWhere(
+              (item) =>
+                  item.id == entry.id &&
+                  DateUtils.isSameDay(item.date, entry.date),
+            );
+            if (index < 0) throw StateError('Запись порции не найдена');
+            await widget.store.updatePortion(entry, grams);
+            entries[index] = entries[index].withGrams(grams);
           }),
         ),
         AnalyticsScreen(user: user),

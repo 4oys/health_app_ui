@@ -177,6 +177,16 @@ class LocalHealthStore {
     await batch.commit(noResult: true);
   }
 
+  Future<void> updatePortion(FoodEntry entry, double grams) async {
+    final updated = await database.update(
+      'food_entries',
+      {'grams': grams},
+      where: 'day = ? AND entry_id = ?',
+      whereArgs: [dayKey(entry.date), entry.id],
+    );
+    if (updated != 1) throw StateError('Запись порции не найдена');
+  }
+
   Future<void> deleteEntry(FoodEntry entry) async {
     await database.delete(
       'food_entries',

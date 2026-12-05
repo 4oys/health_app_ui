@@ -16,6 +16,7 @@ class DiaryScreen extends StatefulWidget {
     required this.onAddEntries,
     required this.onDeleteMeal,
     required this.onDeleteEntry,
+    required this.onEditPortion,
   });
 
   final List<FoodEntry> entries;
@@ -26,6 +27,7 @@ class DiaryScreen extends StatefulWidget {
   final Future<bool> Function(List<FoodEntry>) onAddEntries;
   final Future<bool> Function(DateTime, String) onDeleteMeal;
   final Future<bool> Function(FoodEntry) onDeleteEntry;
+  final Future<bool> Function(FoodEntry, double) onEditPortion;
 
   @override
   State<DiaryScreen> createState() => _DiaryScreenState();
@@ -33,6 +35,15 @@ class DiaryScreen extends StatefulWidget {
 
 class _DiaryScreenState extends State<DiaryScreen> {
   final expanded = <String>{};
+
+  Future<void> editPortion(FoodEntry entry) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _PortionDialog(
+      entry: entry,
+      onSave: (grams) => widget.onEditPortion(entry, grams),
+    ),
+  );
 
   Future<void> addProducts(String meal) async {
     final saved = await showProductPicker(
@@ -205,10 +216,21 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   'Б ${entry.protein.toStringAsFixed(1)} / Ж ${entry.fat.toStringAsFixed(1)} / У ${entry.carbs.toStringAsFixed(1)} г'
                   '${entry.foodWater == null ? '' : '\nВода в продукте: ${entry.foodWater!.toStringAsFixed(1)} г'}',
                 ),
-                trailing: IconButton(
-                  onPressed: () => removeProduct(entry),
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Удалить продукт ${entry.product.name}',
+                onTap: () => editPortion(entry),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      onPressed: () => editPortion(entry),
+                      icon: const Icon(Icons.edit_outlined),
+                      tooltip: 'Изменить порцию: ${entry.product.name}',
+                    ),
+                    IconButton(
+                      onPressed: () => removeProduct(entry),
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Удалить продукт ${entry.product.name}',
+                    ),
+                  ],
                 ),
               ),
             const SizedBox(height: 8),
@@ -230,6 +252,115 @@ class _DiaryScreenState extends State<DiaryScreen> {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PortionDialog extends StatefulWidget {
+  const _PortionDialog({required this.entry, required this.onSave});
+  final FoodEntry entry;
+  final Future<bool> Function(double) onSave;
+
+  @override
+  State<_PortionDialog> createState() => _PortionDialogState();
+}
+
+class _PortionDialogState extends State<_PortionDialog> {
+  late final initialText = widget.entry.grams
+      .toString()
+      .replaceFirst(RegExp(r'\.0$'), '')
+      .replaceAll('.', ',');
+  late final controller = TextEditingController.fromValue(
+    TextEditingValue(
+      text: initialText,
+      selection: TextSelection(baseOffset: 0, extentOffset: initialText.length),
+    ),
+  );
+  bool saving = false;
+  bool failed = false;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> save(double grams) async {
+    if (saving) return;
+    setState(() {
+      saving = true;
+      failed = false;
+    });
+    final saved = await widget.onSave(grams);
+    if (!mounted) return;
+    if (saved) {
+      Navigator.pop(context);
+    } else {
+      setState(() {
+        saving = false;
+        failed = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final grams = parsePortionGrams(controller.text);
+    final preview = grams == null ? null : widget.entry.withGrams(grams);
+    return PopScope(
+      canPop: !saving,
+      child: AlertDialog(
+        title: const Text('Изменить порцию'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.entry.product.name),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              enabled: !saving,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              textInputAction: TextInputAction.done,
+              onChanged: (_) => setState(() => failed = false),
+              onSubmitted: (_) {
+                if (grams != null) save(grams);
+              },
+              decoration: InputDecoration(
+                labelText: 'Масса порции, г',
+                errorText: failed
+                    ? 'Не удалось сохранить порцию'
+                    : grams == null && controller.text.isNotEmpty
+                    ? 'Введите вес больше 0 и не более 100 000 г'
+                    : null,
+              ),
+            ),
+            if (preview != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                '${preview.kcal.round()} ккал\n'
+                'Б ${preview.protein.toStringAsFixed(1)} / '
+                'Ж ${preview.fat.toStringAsFixed(1)} / '
+                'У ${preview.carbs.toStringAsFixed(1)} г',
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: saving ? null : () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: saving || grams == null ? null : () => save(grams),
+            child: Text(saving ? 'Сохранение…' : 'Сохранить'),
+          ),
         ],
       ),
     );

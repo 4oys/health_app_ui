@@ -78,6 +78,13 @@ class Product {
   final double? waterPer100g;
 }
 
+double? parsePortionGrams(String text) {
+  final grams = double.tryParse(text.trim().replaceAll(',', '.'));
+  return grams != null && grams.isFinite && grams > 0 && grams <= 100000
+      ? grams
+      : null;
+}
+
 class FoodEntry {
   const FoodEntry({
     required this.id,
@@ -91,6 +98,8 @@ class FoodEntry {
   final String meal;
   final double grams;
   final DateTime date;
+  FoodEntry withGrams(double value) =>
+      FoodEntry(id: id, product: product, meal: meal, grams: value, date: date);
   double get kcal => product.kcal * grams / 100;
   double get protein => product.protein * grams / 100;
   double get fat => product.fat * grams / 100;
