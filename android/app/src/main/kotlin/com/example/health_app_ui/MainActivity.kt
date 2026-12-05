@@ -1,5 +1,6 @@
 package com.example.health_app_ui
 
+import android.app.UiModeManager
 import android.os.Build
 import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity
@@ -14,6 +15,14 @@ class MainActivity : FlutterActivity() {
         if (Reminders.enabled(this)) Reminders.reschedule(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anvia/device").setMethodCallHandler { call, result ->
             when (call.method) {
+                "setLaunchDarkMode" -> {
+                    val dark = call.argument<Boolean>("dark")
+                    if (dark != null && Build.VERSION.SDK_INT >= 31) {
+                        val mode = if (dark) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO
+                        getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
+                    }
+                    result.success(null)
+                }
                 "healthStatus" -> result.success(HealthAccess.status(this))
                 "setHealthEnabled" -> changeHealth(call.argument<Boolean>("enabled") == true, result)
                 "readHealth" -> {

@@ -14,10 +14,16 @@ import 'features/health/domain/models.dart';
 import 'features/health/presentation/analytics_screen.dart';
 import 'features/help/presentation/help_screen.dart';
 
-void main() => runApp(const HealthUiApp());
+void main() {
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  binding.deferFirstFrame();
+  runApp(HealthUiApp(onReady: binding.allowFirstFrame));
+}
 
 class HealthUiApp extends StatefulWidget {
-  const HealthUiApp({super.key});
+  const HealthUiApp({super.key, this.onReady});
+
+  final VoidCallback? onReady;
   @override
   State<HealthUiApp> createState() => _HealthUiAppState();
 }
@@ -35,7 +41,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
   @override
   void initState() {
     super.initState();
-    load();
+    unawaited(load().whenComplete(() => widget.onReady?.call()));
   }
 
   Future<void> load() async {
@@ -43,6 +49,10 @@ class _HealthUiAppState extends State<HealthUiApp> {
       final local = store ??= await LocalHealthStore.open();
       final saved = await local.loadProfile();
       final savedTheme = await local.loadThemeMode();
+      final loadedMode = savedTheme == 'light'
+          ? ThemeMode.light
+          : ThemeMode.dark;
+      await DeviceServices.setLaunchDarkMode(loadedMode == ThemeMode.dark);
       final savedEntries = await local.loadEntries();
       final savedWater = await local.loadWater();
       final savedWaterGoal = await local.loadWaterGoal();
@@ -50,7 +60,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
       if (!mounted) return;
       setState(() {
         profile = saved.profile ?? const UserProfile();
-        themeMode = savedTheme == 'light' ? ThemeMode.light : ThemeMode.dark;
+        themeMode = loadedMode;
         entries
           ..clear()
           ..addAll(savedEntries);
@@ -1013,6 +1023,7 @@ class _AppShellState extends State<AppShell> {
           themeMode: widget.themeMode,
           onThemeChanged: (value) => write(() async {
             await widget.store.saveThemeMode(value.name);
+            await DeviceServices.setLaunchDarkMode(value == ThemeMode.dark);
             if (mounted) widget.onThemeChanged(value);
           }),
           healthConnected: _healthStatus['connected'] == true,

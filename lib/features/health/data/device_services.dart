@@ -11,6 +11,17 @@ class DeviceServices {
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  static Future<void> setLaunchDarkMode(bool dark) async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('setLaunchDarkMode', {'dark': dark});
+    } on PlatformException catch (error) {
+      debugPrint('Не удалось обновить заставку ANVIA: $error');
+    } on MissingPluginException {
+      // The app theme can still be applied without native splash support.
+    }
+  }
+
   static Future<Map<String, bool>> healthStatus({bool? enable}) async {
     if (!_isAndroid) return {};
     return await _channel.invokeMapMethod<String, bool>(
