@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/theme.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/diary/presentation/diary_screen.dart';
+import 'features/health/data/local_health_store.dart';
 import 'features/health/domain/calculations.dart';
 import 'features/health/domain/models.dart';
 import 'features/help/presentation/help_screen.dart';
@@ -17,8 +18,60 @@ class HealthUiApp extends StatefulWidget {
 }
 
 class _HealthUiAppState extends State<HealthUiApp> {
-  int step = 0;
+  int step = -1;
+  LocalHealthStore? store;
+  bool busy = false;
+  final entries = <FoodEntry>[];
+  final water = <String, int>{};
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final local = store ??= await LocalHealthStore.open();
+      final saved = await local.loadProfile();
+      final savedEntries = await local.loadEntries();
+      final savedWater = await local.loadWater();
+      if (!mounted) return;
+      setState(() {
+        profile = saved.profile ?? const UserProfile();
+        entries
+          ..clear()
+          ..addAll(savedEntries);
+        water
+          ..clear()
+          ..addAll(savedWater);
+        step = saved.active ? 4 : 0;
+      });
+    } catch (error) {
+      debugPrint('Не удалось открыть хранилище ANVIA: $error');
+      if (mounted) setState(() => step = -2);
+    }
+  }
+
+  Future<void> openProfile(UserProfile user) async {
+    if (busy) return;
+    busy = true;
+    try {
+      await store!.saveProfile(
+        user,
+        initialEntries: _initialEntries(DateTime.now()),
+      );
+      await load();
+    } catch (error) {
+      debugPrint('Не удалось сохранить профиль: $error');
+      if (mounted) setState(() => step = -2);
+    } finally {
+      busy = false;
+    }
+  }
+
   UserProfile profile = const UserProfile();
+  UserProfile? registrationProfile;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'ANVIA',
@@ -32,6 +85,24 @@ class _HealthUiAppState extends State<HealthUiApp> {
       GlobalWidgetsLocalizations.delegate,
     ],
     home: switch (step) {
+      -1 => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      -2 => Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Не удалось открыть локальные данные.'),
+              TextButton(
+                onPressed: () {
+                  setState(() => step = -1);
+                  load();
+                },
+                child: const Text('Повторить'),
+              ),
+            ],
+          ),
+        ),
+      ),
       0 => WelcomeScreen(
         onStart: () => setState(() => step = 2),
         onSignIn: () => setState(() => step = 1),
@@ -40,26 +111,29 @@ class _HealthUiAppState extends State<HealthUiApp> {
         isRegistration: false,
         onBack: () => setState(() => step = 0),
         onSwitch: () => setState(() => step = 2),
-        onContinue: (_) => setState(() => step = 4),
+        onContinue: (_, _) => openProfile(profile),
       ),
       2 => AccountScreen(
         isRegistration: true,
         onBack: () => setState(() => step = 0),
         onSwitch: () => setState(() => step = 1),
-        onContinue: (name) => setState(() {
-          profile = profile.copyWith(name: name);
+        onContinue: (name, email) => setState(() {
+          registrationProfile = profile.copyWith(name: name, email: email);
           step = 3;
         }),
       ),
       3 => SetupScreen(
-        user: profile,
+        user: registrationProfile ?? profile,
         onBack: () => setState(() => step = 2),
-        onContinue: (user) => setState(() {
-          profile = user;
-          step = 4;
-        }),
+        onContinue: openProfile,
       ),
-      _ => AppShell(user: profile, onExit: () => setState(() => step = 0)),
+      _ => AppShell(
+        user: profile,
+        store: store!,
+        entries: entries,
+        water: water,
+        onExit: () => setState(() => step = 0),
+      ),
     },
   );
 }
@@ -113,7 +187,7 @@ class AccountScreen extends StatefulWidget {
   final bool isRegistration;
   final VoidCallback onBack;
   final VoidCallback onSwitch;
-  final ValueChanged<String> onContinue;
+  final void Function(String name, String email) onContinue;
   @override
   State<AccountScreen> createState() => _AccountScreenState();
 }
@@ -203,6 +277,7 @@ class _AccountScreenState extends State<AccountScreen> {
                         name.text.trim().isEmpty
                             ? 'Александр'
                             : name.text.trim(),
+                        email.text.trim(),
                       );
                     },
                   ),
@@ -241,7 +316,7 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   final formKey = GlobalKey<FormState>();
-  final age = TextEditingController(text: '25');
+  late final age = TextEditingController(text: widget.user.age.toString());
   late final height = TextEditingController(
     text: widget.user.heightCm.toStringAsFixed(0),
   );
@@ -251,8 +326,8 @@ class _SetupScreenState extends State<SetupScreen> {
   late final target = TextEditingController(
     text: widget.user.targetKg.toStringAsFixed(1),
   );
-  Goal goal = Goal.lose;
-  String sex = 'Мужской';
+  late Goal goal = widget.user.goal;
+  late String sex = widget.user.sex;
   late String activityLevel = widget.user.activityLevel;
   @override
   void dispose() {
@@ -439,6 +514,8 @@ class _SetupScreenState extends State<SetupScreen> {
                       if (formKey.currentState!.validate()) {
                         widget.onContinue(
                           widget.user.copyWith(
+                            age: int.parse(age.text),
+                            sex: sex,
                             heightCm: number(height),
                             weightKg: number(weight),
                             targetKg: number(target),
@@ -459,8 +536,47 @@ class _SetupScreenState extends State<SetupScreen> {
   );
 }
 
+const _catalog = <Product>[
+  Product(
+    id: 1,
+    name: 'Овсяная каша',
+    kcal: 112,
+    protein: 3.6,
+    fat: 4,
+    carbs: 15.2,
+  ),
+  Product(
+    id: 2,
+    name: 'Куриная грудка',
+    kcal: 165,
+    protein: 31,
+    fat: 3.6,
+    carbs: 0,
+  ),
+];
+List<FoodEntry> _initialEntries(DateTime date) => [
+  FoodEntry(
+    id: 1,
+    product: _catalog[0],
+    meal: 'Завтрак',
+    grams: 250,
+    date: date,
+  ),
+  FoodEntry(id: 2, product: _catalog[1], meal: 'Обед', grams: 180, date: date),
+];
+
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.onExit, required this.user});
+  const AppShell({
+    super.key,
+    required this.onExit,
+    required this.user,
+    required this.store,
+    required this.entries,
+    required this.water,
+  });
+  final LocalHealthStore store;
+  final List<FoodEntry> entries;
+  final Map<String, int> water;
   final VoidCallback onExit;
   final UserProfile user;
   @override
@@ -470,36 +586,55 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int tab = 0;
   DateTime date = DateTime.now();
-  final waterByDay = <DateTime, int>{};
+  List<FoodEntry> get entries => widget.entries;
+  Future<void> pendingWrite = Future<void>.value();
+  bool exiting = false;
+
+  void write(Future<void> Function() action) {
+    if (exiting) return;
+    pendingWrite = pendingWrite.then((_) async {
+      try {
+        await action();
+        if (mounted) setState(() {});
+      } catch (error) {
+        debugPrint('Не удалось сохранить изменения: $error');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Изменения не сохранены. Повторите действие.'),
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  void changeWater(int delta) {
+    final day = date;
+    write(() async {
+      widget.water[LocalHealthStore.dayKey(day)] = await widget.store
+          .changeWater(day, delta);
+    });
+  }
+
+  Future<void> signOut() async {
+    if (exiting) return;
+    exiting = true;
+    try {
+      await pendingWrite;
+      await widget.store.signOut();
+      if (mounted) widget.onExit();
+    } catch (error) {
+      exiting = false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось выйти из профиля.')),
+        );
+      }
+    }
+  }
+
   UserProfile get user => widget.user;
-  final catalog = const <Product>[
-    Product(
-      id: 1,
-      name: 'Овсяная каша',
-      kcal: 112,
-      protein: 3.6,
-      fat: 4,
-      carbs: 15.2,
-    ),
-    Product(
-      id: 2,
-      name: 'Куриная грудка',
-      kcal: 165,
-      protein: 31,
-      fat: 3.6,
-      carbs: 0,
-    ),
-  ];
-  late final entries = [
-    FoodEntry(
-      id: 1,
-      product: catalog[0],
-      meal: 'Завтрак',
-      grams: 250,
-      date: date,
-    ),
-    FoodEntry(id: 2, product: catalog[1], meal: 'Обед', grams: 180, date: date),
-  ];
   late final activity = ActivityRecord(
     date: date,
     steps: 7632,
@@ -566,33 +701,34 @@ class _AppShellState extends State<AppShell> {
               .toList(),
           activity: activity,
           date: date,
-          waterMl: waterByDay[DateUtils.dateOnly(date)] ?? 0,
-          onAddWater: (amount) => setState(() {
-            final day = DateUtils.dateOnly(date);
-            waterByDay[day] = (waterByDay[day] ?? 0) + amount;
-          }),
-          onUndoWater: () => setState(() {
-            final day = DateUtils.dateOnly(date);
-            waterByDay[day] = ((waterByDay[day] ?? 0) - 250).clamp(0, 100000);
-          }),
+          waterMl: widget.water[LocalHealthStore.dayKey(date)] ?? 0,
+          onAddWater: changeWater,
+          onUndoWater: () => changeWater(-250),
         ),
         DiaryScreen(
           entries: entries
               .where((entry) => DateUtils.isSameDay(entry.date, date))
               .toList(),
-          catalog: catalog,
+          catalog: _catalog,
           date: date,
           onDateSelected: (value) => setState(() => date = value),
-          onAddEntry: (entry) => setState(() => entries.add(entry)),
-          onDeleteMeal: (meal) => setState(
-            () => entries.removeWhere(
-              (entry) =>
-                  DateUtils.isSameDay(entry.date, date) && entry.meal == meal,
-            ),
-          ),
+          onAddEntry: (entry) => write(() async {
+            await widget.store.addEntry(entry);
+            entries.add(entry);
+          }),
+          onDeleteMeal: (meal) {
+            final day = date;
+            write(() async {
+              await widget.store.deleteMeal(day, meal);
+              entries.removeWhere(
+                (entry) =>
+                    DateUtils.isSameDay(entry.date, day) && entry.meal == meal,
+              );
+            });
+          },
         ),
         AnalyticsScreen(user: user),
-        ProfileScreen(user: user, onExit: widget.onExit),
+        ProfileScreen(user: user, onExit: signOut),
       ],
     ),
     bottomNavigationBar: NavigationBar(

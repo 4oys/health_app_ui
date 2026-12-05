@@ -12,6 +12,8 @@ class UserProfile {
   const UserProfile({
     this.name = 'Александр',
     this.email = '',
+    this.age = 25,
+    this.sex = 'Мужской',
     this.heightCm = 182,
     this.weightKg = 74.2,
     this.targetKg = 71,
@@ -21,6 +23,8 @@ class UserProfile {
   });
   final String name;
   final String email;
+  final int age;
+  final String sex;
   final double heightCm;
   final double weightKg;
   final double targetKg;
@@ -31,6 +35,8 @@ class UserProfile {
   UserProfile copyWith({
     String? name,
     String? email,
+    int? age,
+    String? sex,
     double? heightCm,
     double? weightKg,
     double? targetKg,
@@ -40,6 +46,8 @@ class UserProfile {
   }) => UserProfile(
     name: name ?? this.name,
     email: email ?? this.email,
+    age: age ?? this.age,
+    sex: sex ?? this.sex,
     heightCm: heightCm ?? this.heightCm,
     weightKg: weightKg ?? this.weightKg,
     targetKg: targetKg ?? this.targetKg,
