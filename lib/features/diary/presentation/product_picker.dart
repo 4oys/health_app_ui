@@ -330,9 +330,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                           children: [
                             Text(
                               product.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
                             const SizedBox(height: 4),
                             Text(
