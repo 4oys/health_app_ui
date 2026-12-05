@@ -1,0 +1,462 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+import '../../../core/theme.dart';
+import '../../health/domain/models.dart';
+import '../data/food_catalog.dart';
+
+Future<bool> showProductPicker(
+  BuildContext context, {
+  required String meal,
+  required DateTime date,
+  required List<Product> catalog,
+  required Future<bool> Function(List<FoodEntry>) onSave,
+}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.background,
+      builder: (_) => _ProductPicker(
+        meal: meal,
+        date: date,
+        catalog: catalog,
+        onSave: onSave,
+      ),
+    ) ??
+    false;
+
+class _ProductPicker extends StatefulWidget {
+  const _ProductPicker({
+    required this.meal,
+    required this.date,
+    required this.catalog,
+    required this.onSave,
+  });
+  final String meal;
+  final DateTime date;
+  final List<Product> catalog;
+  final Future<bool> Function(List<FoodEntry>) onSave;
+
+  @override
+  State<_ProductPicker> createState() => _ProductPickerState();
+}
+
+class _ProductPickerState extends State<_ProductPicker> {
+  final search = TextEditingController();
+  final grams = TextEditingController(text: '100');
+  final api = FoodCatalog();
+  final draft = <FoodEntry>[];
+  Timer? debounce;
+  int request = 0;
+  bool loading = false;
+  bool saving = false;
+  String? message;
+  List<Product> remote = [];
+  Product? selected;
+
+  @override
+  void dispose() {
+    debounce?.cancel();
+    api.close();
+    search.dispose();
+    grams.dispose();
+    super.dispose();
+  }
+
+  void searchChanged(String value) {
+    debounce?.cancel();
+    final current = ++request;
+    final query = value.trim();
+    setState(() {
+      selected = null;
+      remote = [];
+      message = null;
+      loading = query.length >= 2;
+    });
+    if (query.length < 2) return;
+    debounce = Timer(const Duration(milliseconds: 650), () async {
+      try {
+        final results = await api.search(query);
+        if (!mounted || current != request) return;
+        setState(() {
+          remote = results;
+          loading = false;
+        });
+      } catch (_) {
+        if (!mounted || current != request) return;
+        setState(() {
+          loading = false;
+          message =
+              'Каталог недоступен. Проверьте подключение и повторите поиск.';
+        });
+      }
+    });
+  }
+
+  void select(Product product) {
+    debounce?.cancel();
+    request++;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      selected = product;
+      loading = false;
+      message = null;
+      grams.text = '100';
+    });
+  }
+
+  Future<void> lookup(String code) async {
+    if (!RegExp(r'^\d{8,14}$').hasMatch(code)) {
+      setState(() => message = 'Введите штрихкод из 8–14 цифр.');
+      return;
+    }
+    debounce?.cancel();
+    final current = ++request;
+    setState(() {
+      selected = null;
+      loading = true;
+      remote = [];
+      message = null;
+    });
+    try {
+      final result = await api.barcode(code);
+      if (!mounted || current != request) return;
+      if (result != null) {
+        select(result);
+      } else {
+        setState(() {
+          loading = false;
+          message = 'По этому штрихкоду нет карточки с полными КБЖУ.';
+        });
+      }
+    } catch (_) {
+      if (!mounted || current != request) return;
+      setState(() {
+        loading = false;
+        message = 'Не удалось проверить штрихкод. Попробуйте ещё раз.';
+      });
+    }
+  }
+
+  Future<void> scan() async {
+    final code = await Navigator.of(
+      context,
+    ).push<String>(MaterialPageRoute(builder: (_) => const _BarcodeScanner()));
+    if (mounted && code != null) await lookup(code);
+  }
+
+  void addToDraft() {
+    final product = selected;
+    final amount = double.tryParse(grams.text.trim().replaceAll(',', '.'));
+    if (product == null ||
+        amount == null ||
+        !amount.isFinite ||
+        amount <= 0 ||
+        amount > 100000) {
+      setState(
+        () => message = 'Введите вес от 0 до 100 000 г, не включая ноль.',
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      draft.add(
+        FoodEntry(
+          id: DateTime.now().microsecondsSinceEpoch,
+          product: product,
+          meal: widget.meal,
+          grams: amount,
+          date: widget.date,
+        ),
+      );
+      selected = null;
+      search.clear();
+      remote = [];
+      message = null;
+    });
+  }
+
+  Future<void> save() async {
+    if (saving || draft.isEmpty) return;
+    setState(() => saving = true);
+    final saved = await widget.onSave(List.of(draft));
+    if (!mounted) return;
+    if (saved) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => saving = false);
+    }
+  }
+
+  String nutrition(Product product) =>
+      '${product.kcal.round()} ккал · Б ${product.protein.toStringAsFixed(1)} / '
+      'Ж ${product.fat.toStringAsFixed(1)} / У ${product.carbs.toStringAsFixed(1)} г на 100 г';
+
+  @override
+  Widget build(BuildContext context) {
+    final query = search.text.trim().toLowerCase();
+    final matches = [
+      ...widget.catalog.where(
+        (product) => product.name.toLowerCase().contains(query),
+      ),
+      ...remote,
+    ];
+    final product = selected;
+    return PopScope(
+      canPop: !saving,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .72,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  children: [
+                    Text(
+                      widget.meal,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    if (draft.isNotEmpty)
+                      WhiteCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Выбранные продукты',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            for (var i = 0; i < draft.length; i++)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(draft[i].product.name),
+                                subtitle: Text(
+                                  '${draft[i].grams} г · ${draft[i].kcal.round()} ккал',
+                                ),
+                                trailing: IconButton(
+                                  tooltip: 'Убрать из списка',
+                                  onPressed: saving
+                                      ? null
+                                      : () => setState(() => draft.removeAt(i)),
+                                  icon: const Icon(Icons.close),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: search,
+                            enabled: !saving,
+                            onChanged: searchChanged,
+                            decoration: const InputDecoration(
+                              hintText: 'Найти продукт',
+                              prefixIcon: Icon(Icons.search),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: saving ? null : scan,
+                          tooltip: 'Сканировать штрихкод',
+                          icon: const Icon(Icons.qr_code_scanner),
+                        ),
+                      ],
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final code = await showDialog<String>(
+                                  context: context,
+                                  builder: (_) => const _BarcodeDialog(),
+                                );
+                                if (mounted && code != null) await lookup(code);
+                              },
+                        child: const Text('Ввести штрихкод'),
+                      ),
+                    ),
+                    if (loading) const LinearProgressIndicator(),
+                    if (message != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          message!,
+                          style: const TextStyle(color: AppColors.muted),
+                        ),
+                      ),
+                    if (product != null) ...[
+                      WhiteCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              product.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(nutrition(product)),
+                            Text(
+                              product.waterPer100g == null
+                                  ? 'Вода в продукте: нет данных'
+                                  : 'Вода в продукте: ${product.waterPer100g!.toStringAsFixed(1)} г на 100 г',
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: grams,
+                        enabled: !saving,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Масса порции, г',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: saving ? null : addToDraft,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Добавить в список'),
+                      ),
+                    ] else ...[
+                      if (matches.isEmpty && !loading && message == null)
+                        const Text('Продукты с полными КБЖУ не найдены.'),
+                      for (final item in matches)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(item.name),
+                          subtitle: Text(nutrition(item)),
+                          onTap: saving ? null : () => select(item),
+                        ),
+                      if (remote.isNotEmpty)
+                        const Text(
+                          'Источник: Open Food Facts',
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: PrimaryButton(
+                    text: saving
+                        ? 'Сохранение…'
+                        : 'Сохранить продукты (${draft.length})',
+                    onPressed: saving || draft.isEmpty || product != null
+                        ? null
+                        : save,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarcodeDialog extends StatefulWidget {
+  const _BarcodeDialog();
+  @override
+  State<_BarcodeDialog> createState() => _BarcodeDialogState();
+}
+
+class _BarcodeDialogState extends State<_BarcodeDialog> {
+  String code = '';
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Штрихкод продукта'),
+    content: TextField(
+      autofocus: true,
+      keyboardType: TextInputType.number,
+      maxLength: 14,
+      onChanged: (value) => setState(() => code = value.trim()),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(
+        onPressed: RegExp(r'^\d{8,14}$').hasMatch(code)
+            ? () => Navigator.pop(context, code)
+            : null,
+        child: const Text('Найти'),
+      ),
+    ],
+  );
+}
+
+class _BarcodeScanner extends StatefulWidget {
+  const _BarcodeScanner();
+  @override
+  State<_BarcodeScanner> createState() => _BarcodeScannerState();
+}
+
+class _BarcodeScannerState extends State<_BarcodeScanner> {
+  bool detected = false;
+  final controller = MobileScannerController(
+    formats: [
+      BarcodeFormat.ean13,
+      BarcodeFormat.ean8,
+      BarcodeFormat.upcA,
+      BarcodeFormat.upcE,
+      BarcodeFormat.itf14,
+    ],
+  );
+  @override
+  void dispose() {
+    unawaited(controller.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Сканирование штрихкода')),
+    body: MobileScanner(
+      controller: controller,
+      errorBuilder: (context, error) => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Камера недоступна. Вернитесь назад и введите штрихкод вручную.',
+          ),
+        ),
+      ),
+      onDetect: (capture) {
+        if (detected || !mounted) return;
+        for (final barcode in capture.barcodes) {
+          final code = barcode.rawValue;
+          if (code != null && RegExp(r'^\d{8,14}$').hasMatch(code)) {
+            detected = true;
+            Navigator.pop(context, code);
+            break;
+          }
+        }
+      },
+    ),
+  );
+}

@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
 import '../../health/domain/models.dart';
-
-const _mealKinds = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
-const _customMeal = 'Своё название';
+import 'meal_icon.dart';
+import 'product_picker.dart';
 
 class DiaryScreen extends StatefulWidget {
   const DiaryScreen({
@@ -12,512 +11,311 @@ class DiaryScreen extends StatefulWidget {
     required this.entries,
     required this.date,
     required this.catalog,
+    required this.plannedMeals,
     required this.onDateSelected,
-    required this.onAddEntry,
+    required this.onAddEntries,
     required this.onDeleteMeal,
+    required this.onDeleteEntry,
   });
 
   final List<FoodEntry> entries;
-  final List<Product> catalog;
   final DateTime date;
+  final List<Product> catalog;
+  final List<String> plannedMeals;
   final ValueChanged<DateTime> onDateSelected;
-  final ValueChanged<FoodEntry> onAddEntry;
-  final ValueChanged<String> onDeleteMeal;
+  final Future<bool> Function(List<FoodEntry>) onAddEntries;
+  final Future<bool> Function(DateTime, String) onDeleteMeal;
+  final Future<bool> Function(FoodEntry) onDeleteEntry;
 
   @override
   State<DiaryScreen> createState() => _DiaryScreenState();
 }
 
 class _DiaryScreenState extends State<DiaryScreen> {
-  final expanded = <String>{'Завтрак', 'Обед'};
+  final expanded = <String>{};
 
-  Future<void> openEntry({String? meal}) async {
-    final entry = await showModalBottomSheet<FoodEntry>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.background,
-      builder: (_) => _AddMealSheet(
-        date: widget.date,
-        initialMeal: meal,
-        catalog: widget.catalog,
-      ),
+  Future<void> addProducts(String meal) async {
+    final saved = await showProductPicker(
+      context,
+      meal: meal,
+      date: widget.date,
+      catalog: widget.catalog,
+      onSave: widget.onAddEntries,
     );
-    if (entry == null || !mounted) return;
-    widget.onAddEntry(entry);
-    setState(() => expanded.add(entry.meal));
+    if (saved && mounted) setState(() => expanded.add(meal));
   }
 
-  Future<void> deleteMeal(String meal) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Удалить приём пищи?'),
-        content: Text('«$meal» и все продукты в нём будут удалены.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Отмена'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    widget.onDeleteMeal(meal);
-    setState(() => expanded.remove(meal));
+  Future<void> addCustomMeal() async {
+    final meal = await showMealNameDialog(context);
+    if (!mounted || meal == null) return;
+    await addProducts(meal);
+  }
+
+  Future<bool> confirm(String title, String detail) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(detail),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Отмена'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Удалить'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> clearMeal(String meal) async {
+    final date = widget.date;
+    if (await confirm(
+          'Очистить приём пищи?',
+          'Все продукты из «$meal» будут удалены.',
+        ) &&
+        mounted) {
+      await widget.onDeleteMeal(date, meal);
+    }
+  }
+
+  Future<void> removeProduct(FoodEntry entry) async {
+    if (await confirm(
+          'Удалить продукт?',
+          '«${entry.product.name}» будет удалён из приёма пищи.',
+        ) &&
+        mounted) {
+      await widget.onDeleteEntry(entry);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final meals = widget.entries.map((entry) => entry.meal).toSet();
-    return Column(
+    final byMeal = <String, List<FoodEntry>>{
+      for (final meal in widget.plannedMeals) meal: [],
+    };
+    for (final entry in widget.entries) {
+      byMeal.putIfAbsent(entry.meal, () => []).add(entry);
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       children: [
-        Expanded(
+        Text(
+          'Дневник питания',
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 5),
+        const Text(
+          'Рацион за выбранный день',
+          style: TextStyle(color: AppColors.muted),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 66,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+            scrollDirection: Axis.horizontal,
             children: [
-              Text(
-                'Дневник питания',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 5),
-              const Text(
-                'Рацион за выбранный день',
-                style: TextStyle(color: AppColors.muted),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 66,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (var offset = -3; offset <= 3; offset++)
-                      InkWell(
-                        onTap: () => widget.onDateSelected(
-                          widget.date.add(Duration(days: offset)),
-                        ),
-                        child: Container(
-                          width: 48,
-                          margin: const EdgeInsets.only(right: 8),
-                          decoration: BoxDecoration(
-                            color: offset == 0 ? AppColors.green : Colors.white,
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                [
-                                  'Пн',
-                                  'Вт',
-                                  'Ср',
-                                  'Чт',
-                                  'Пт',
-                                  'Сб',
-                                  'Вс',
-                                ][widget.date
-                                        .add(Duration(days: offset))
-                                        .weekday -
-                                    1],
-                                style: TextStyle(
-                                  color: offset == 0
-                                      ? Colors.white
-                                      : AppColors.muted,
-                                ),
-                              ),
-                              Text(
-                                '${widget.date.add(Duration(days: offset)).day}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: offset == 0
-                                      ? Colors.white
-                                      : AppColors.ink,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              for (final meal in meals) ...[
-                WhiteCard(
-                  child: Column(
-                    children: [
-                      InkWell(
-                        onTap: () => setState(
-                          () => expanded.contains(meal)
-                              ? expanded.remove(meal)
-                              : expanded.add(meal),
-                        ),
-                        child: Row(
-                          children: [
-                            _MealIcon(meal: meal),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                meal,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              expanded.contains(meal)
-                                  ? Icons.expand_less
-                                  : Icons.expand_more,
-                            ),
-                            IconButton(
-                              tooltip: 'Удалить приём пищи $meal',
-                              onPressed: () => deleteMeal(meal),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (expanded.contains(meal))
-                        for (final entry in widget.entries.where(
-                          (item) => item.meal == meal,
-                        ))
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(entry.product.name),
-                            subtitle: Text(
-                              '${entry.grams.toStringAsFixed(0)} г · '
-                              '${entry.kcal.toStringAsFixed(0)} ккал\n'
-                              'Б ${entry.protein.toStringAsFixed(0)} / '
-                              'Ж ${entry.fat.toStringAsFixed(0)} / '
-                              'У ${entry.carbs.toStringAsFixed(0)} г',
-                            ),
-                          ),
-                    ],
+              for (var offset = -3; offset <= 3; offset++)
+                _DayButton(
+                  date: DateTime(
+                    widget.date.year,
+                    widget.date.month,
+                    widget.date.day + offset,
                   ),
+                  selected: offset == 0,
+                  onSelected: (date) {
+                    setState(expanded.clear);
+                    widget.onDateSelected(date);
+                  },
                 ),
-                const SizedBox(height: 12),
-              ],
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
-          child: PrimaryButton(
-            text: 'Добавить приём пищи',
-            icon: Icons.add_circle_outline,
-            onPressed: openEntry,
-          ),
+        const SizedBox(height: 16),
+        for (final item in byMeal.entries) ...[
+          _mealCard(item.key, item.value),
+          const SizedBox(height: 12),
+        ],
+        OutlinedButton.icon(
+          onPressed: addCustomMeal,
+          icon: const Icon(Icons.add),
+          label: const Text('Добавить свой приём пищи'),
         ),
       ],
     );
   }
-}
 
-class _MealIcon extends StatelessWidget {
-  const _MealIcon({required this.meal});
-
-  final String meal;
-
-  @override
-  Widget build(BuildContext context) {
-    final IconData icon;
-    final Color foreground;
-    final Color background;
-    switch (meal) {
-      case 'Завтрак':
-        icon = Icons.wb_twilight_rounded;
-        foreground = const Color(0xFFE97626);
-        background = const Color(0xFFFFE9DC);
-      case 'Обед':
-        icon = Icons.wb_sunny_rounded;
-        foreground = const Color(0xFF2666C8);
-        background = const Color(0xFFE2EDFF);
-      case 'Перекус':
-        icon = Icons.eco_rounded;
-        foreground = const Color(0xFF345A48);
-        background = const Color(0xFFE7F0EA);
-      case 'Ужин':
-        icon = Icons.nightlight_round_rounded;
-        foreground = const Color(0xFF7664A2);
-        background = const Color(0xFFEDEAF8);
-      default:
-        icon = Icons.restaurant_menu_rounded;
-        foreground = AppColors.green;
-        background = AppColors.mint;
-    }
-    return Container(
-      width: 36,
-      height: 36,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Icon(icon, size: 21, color: foreground),
-    );
-  }
-}
-
-class _AddMealSheet extends StatefulWidget {
-  const _AddMealSheet({
-    required this.date,
-    required this.catalog,
-    this.initialMeal,
-  });
-  final DateTime date;
-  final List<Product> catalog;
-  final String? initialMeal;
-
-  @override
-  State<_AddMealSheet> createState() => _AddMealSheetState();
-}
-
-class _AddMealSheetState extends State<_AddMealSheet> {
-  final formKey = GlobalKey<FormState>();
-  late String mealKind = widget.initialMeal == null
-      ? 'Завтрак'
-      : _mealKinds.contains(widget.initialMeal)
-      ? widget.initialMeal!
-      : _customMeal;
-  late final customName = TextEditingController(
-    text: _mealKinds.contains(widget.initialMeal)
-        ? ''
-        : widget.initialMeal ?? '',
-  );
-  final search = TextEditingController();
-  final grams = TextEditingController(text: '100');
-  Product? selectedProduct;
-
-  @override
-  void dispose() {
-    customName.dispose();
-    search.dispose();
-    grams.dispose();
-    super.dispose();
-  }
-
-  void selectProduct(Product product) {
-    FocusScope.of(context).unfocus();
-    setState(() {
-      selectedProduct = product;
-      search.text = product.name;
-    });
-  }
-
-  Future<void> enterBarcode() async {
-    var enteredCode = '';
-    final code = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Поиск по штрихкоду'),
-        content: TextField(
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Штрихкод продукта'),
-          onChanged: (value) => enteredCode = value,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Отмена'),
+  Widget _mealCard(String meal, List<FoodEntry> entries) {
+    final isOpen = expanded.contains(meal);
+    final kcal = entries.fold<double>(0, (sum, entry) => sum + entry.kcal);
+    return WhiteCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() {
+              if (isOpen) {
+                expanded.remove(meal);
+              } else {
+                expanded.add(meal);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  MealIcon(meal: meal),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          meal,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Text(
+                          entries.isEmpty
+                              ? 'Нет продуктов'
+                              : '${kcal.round()} ккал',
+                          style: const TextStyle(color: AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(isOpen ? Icons.expand_less : Icons.expand_more),
+                ],
+              ),
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, enteredCode.trim()),
-            child: const Text('Найти'),
-          ),
+          if (isOpen) ...[
+            for (final entry in entries)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(entry.product.name),
+                subtitle: Text(
+                  '${entry.grams.toStringAsFixed(entry.grams % 1 == 0 ? 0 : 1)} г · ${entry.kcal.round()} ккал\n'
+                  'Б ${entry.protein.toStringAsFixed(1)} / Ж ${entry.fat.toStringAsFixed(1)} / У ${entry.carbs.toStringAsFixed(1)} г'
+                  '${entry.foodWater == null ? '' : '\nВода в продукте: ${entry.foodWater!.toStringAsFixed(1)} г'}',
+                ),
+                trailing: IconButton(
+                  onPressed: () => removeProduct(entry),
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Удалить продукт ${entry.product.name}',
+                ),
+              ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => addProducts(meal),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Добавить продукты'),
+                  ),
+                ),
+                if (entries.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Очистить приём пищи $meal',
+                    onPressed: () => clearMeal(meal),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
-    if (!mounted || code == null || code.isEmpty) return;
-    for (final product in widget.catalog) {
-      if (product.barcode.isNotEmpty && product.barcode == code) {
-        selectProduct(product);
-        return;
-      }
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('В каталоге нет продукта с таким штрихкодом.'),
-      ),
-    );
   }
+}
 
-  void save() {
-    if (selectedProduct == null || !formKey.currentState!.validate()) return;
-    final amount = double.parse(grams.text.trim().replaceAll(',', '.'));
-    Navigator.pop(
-      context,
-      FoodEntry(
-        id: DateTime.now().microsecondsSinceEpoch,
-        product: selectedProduct!,
-        meal: mealKind == _customMeal ? customName.text.trim() : mealKind,
-        grams: amount,
-        date: widget.date,
-      ),
-    );
-  }
+class _DayButton extends StatelessWidget {
+  const _DayButton({
+    required this.date,
+    required this.selected,
+    required this.onSelected,
+  });
+  final DateTime date;
+  final bool selected;
+  final ValueChanged<DateTime> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final query = search.text.trim().toLowerCase();
-    final matches = query.isEmpty
-        ? widget.catalog
-        : widget.catalog
-              .where((product) => product.name.toLowerCase().contains(query))
-              .toList();
+    const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 24,
-      ),
-      child: SingleChildScrollView(
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Добавить приём пищи',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Как назвать приём пищи?',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final kind in [..._mealKinds, _customMeal])
-                    ChoiceChip(
-                      label: Text(kind),
-                      selected: mealKind == kind,
-                      onSelected: (_) => setState(() => mealKind = kind),
-                    ),
-                ],
-              ),
-              if (mealKind == _customMeal) ...[
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: customName,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(labelText: 'Своё название'),
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Введите название приёма пищи'
-                      : null,
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected ? AppColors.green : Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(15),
+          onTap: () => onSelected(date),
+          child: SizedBox(
+            width: 48,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  weekdays[date.weekday - 1],
+                  style: TextStyle(
+                    color: selected ? Colors.white : AppColors.muted,
+                  ),
+                ),
+                Text(
+                  '${date.day}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: selected ? Colors.white : AppColors.ink,
+                  ),
                 ),
               ],
-              const SizedBox(height: 18),
-              const Text(
-                'Что вы ели?',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: search,
-                      onChanged: (_) => setState(() => selectedProduct = null),
-                      decoration: const InputDecoration(
-                        hintText: 'Найти продукт',
-                        prefixIcon: Icon(Icons.search),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    onPressed: enterBarcode,
-                    tooltip: 'Найти по штрихкоду',
-                    icon: const Icon(Icons.qr_code_scanner),
-                  ),
-                ],
-              ),
-              if (selectedProduct == null) ...[
-                const SizedBox(height: 8),
-                if (matches.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Text(
-                      'Продукт не найден',
-                      style: TextStyle(color: AppColors.muted),
-                    ),
-                  )
-                else
-                  for (final product in matches)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(product.name),
-                      subtitle: Text(
-                        '${product.kcal.toStringAsFixed(0)} ккал на 100 г',
-                      ),
-                      onTap: () => selectProduct(product),
-                    ),
-              ] else ...[
-                const SizedBox(height: 14),
-                WhiteCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        selectedProduct!.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${selectedProduct!.kcal.toStringAsFixed(0)} ккал на 100 г',
-                        style: const TextStyle(color: AppColors.muted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: grams,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Сколько граммов?',
-                  ),
-                  validator: (value) {
-                    final amount = double.tryParse(
-                      (value ?? '').trim().replaceAll(',', '.'),
-                    );
-                    return amount == null ||
-                            !amount.isFinite ||
-                            amount <= 0 ||
-                            amount > 100000
-                        ? 'Укажите вес больше нуля'
-                        : null;
-                  },
-                ),
-              ],
-              const SizedBox(height: 18),
-              PrimaryButton(
-                text: 'Сохранить',
-                onPressed: selectedProduct == null ? null : save,
-              ),
-              Center(
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Отмена'),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+Future<String?> showMealNameDialog(BuildContext context) => showDialog<String>(
+  context: context,
+  builder: (_) => const _MealNameDialog(),
+);
+
+class _MealNameDialog extends StatefulWidget {
+  const _MealNameDialog();
+  @override
+  State<_MealNameDialog> createState() => _MealNameDialogState();
+}
+
+class _MealNameDialogState extends State<_MealNameDialog> {
+  String name = '';
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Название приёма пищи'),
+    content: TextField(
+      autofocus: true,
+      maxLength: 40,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: const InputDecoration(hintText: 'Например, поздний завтрак'),
+      onChanged: (value) => setState(() => name = value.trim()),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(
+        onPressed: name.isEmpty ? null : () => Navigator.pop(context, name),
+        child: const Text('Продолжить'),
+      ),
+    ],
+  );
 }

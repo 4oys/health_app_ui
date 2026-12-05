@@ -66,6 +66,7 @@ class Product {
     required this.fat,
     required this.carbs,
     this.barcode = '',
+    this.waterPer100g,
   });
   final int id;
   final String name;
@@ -74,6 +75,7 @@ class Product {
   final double fat;
   final double carbs;
   final String barcode;
+  final double? waterPer100g;
 }
 
 class FoodEntry {
@@ -93,6 +95,8 @@ class FoodEntry {
   double get protein => product.protein * grams / 100;
   double get fat => product.fat * grams / 100;
   double get carbs => product.carbs * grams / 100;
+  double? get foodWater =>
+      product.waterPer100g == null ? null : product.waterPer100g! * grams / 100;
 }
 
 class WeightRecord {
@@ -120,4 +124,19 @@ class ActivityRecord {
   final int deepMinutes;
   final int lightMinutes;
   final int remMinutes;
+}
+
+const defaultMeals = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
+
+class MealTemplates {
+  const MealTemplates({
+    this.weekdays = defaultMeals,
+    this.weekends = defaultMeals,
+  });
+
+  final List<String> weekdays;
+  final List<String> weekends;
+
+  List<String> forDate(DateTime date) =>
+      date.weekday >= DateTime.saturday ? weekends : weekdays;
 }

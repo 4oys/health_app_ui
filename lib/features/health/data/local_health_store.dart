@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../domain/models.dart';
@@ -11,7 +13,15 @@ class LocalHealthStore {
     return LocalHealthStore(
       await openDatabase(
         '${await getDatabasesPath()}/anvia_local.db',
-        version: 1,
+        version: 2,
+        onUpgrade: (db, from, _) async {
+          if (from < 2) {
+            await db.execute(
+              'ALTER TABLE food_entries ADD COLUMN food_water REAL',
+            );
+            await _createTemplates(db);
+          }
+        },
         onCreate: (db, _) async {
           await db.execute('''
           CREATE TABLE profile (
@@ -30,7 +40,7 @@ class LocalHealthStore {
             meal TEXT NOT NULL, grams REAL NOT NULL CHECK (grams > 0),
             product_id INTEGER NOT NULL, product_name TEXT NOT NULL,
             kcal REAL NOT NULL, protein REAL NOT NULL, fat REAL NOT NULL,
-            carbs REAL NOT NULL, barcode TEXT NOT NULL
+            carbs REAL NOT NULL, barcode TEXT NOT NULL, food_water REAL
           )
         ''');
           await db.execute(
@@ -41,9 +51,36 @@ class LocalHealthStore {
             day TEXT PRIMARY KEY, volume INTEGER NOT NULL CHECK (volume >= 0)
           )
         ''');
+          await _createTemplates(db);
         },
       ),
     );
+  }
+
+  static Future<void> _createTemplates(Database db) => db.execute(
+    'CREATE TABLE meal_templates (id INTEGER PRIMARY KEY CHECK (id = 1), '
+    'weekdays TEXT NOT NULL, weekends TEXT NOT NULL)',
+  );
+
+  Future<MealTemplates> loadTemplates() async {
+    final rows = await database.query('meal_templates', limit: 1);
+    if (rows.isEmpty) return const MealTemplates();
+    return MealTemplates(
+      weekdays: List<String>.from(
+        jsonDecode(rows.single['weekdays'] as String) as List,
+      ),
+      weekends: List<String>.from(
+        jsonDecode(rows.single['weekends'] as String) as List,
+      ),
+    );
+  }
+
+  Future<void> saveTemplates(MealTemplates templates) async {
+    await database.insert('meal_templates', {
+      'id': 1,
+      'weekdays': jsonEncode(templates.weekdays),
+      'weekends': jsonEncode(templates.weekends),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static String dayKey(DateTime date) => DateTime(
@@ -73,39 +110,28 @@ class LocalHealthStore {
     );
   }
 
-  Future<void> saveProfile(
-    UserProfile profile, {
-    List<FoodEntry> initialEntries = const [],
-  }) async {
-    await database.transaction((txn) async {
-      final existing = await txn.query('profile', columns: ['id'], limit: 1);
-      await txn.insert('profile', {
-        'id': 1,
-        'name': profile.name,
-        'email': profile.email,
-        'age': profile.age,
-        'sex': profile.sex,
-        'height': profile.heightCm,
-        'weight': profile.weightKg,
-        'target': profile.targetKg,
-        'goal': profile.goal.name,
-        'calories': profile.calorieTarget,
-        'activity': profile.activityLevel,
-        'active': 1,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-      if (existing.isEmpty) {
-        for (final entry in initialEntries) {
-          await txn.insert('food_entries', _entryRow(entry));
-        }
-      }
-    });
+  Future<void> saveProfile(UserProfile profile) async {
+    await database.insert('profile', {
+      'id': 1,
+      'name': profile.name,
+      'email': profile.email,
+      'age': profile.age,
+      'sex': profile.sex,
+      'height': profile.heightCm,
+      'weight': profile.weightKg,
+      'target': profile.targetKg,
+      'goal': profile.goal.name,
+      'calories': profile.calorieTarget,
+      'activity': profile.activityLevel,
+      'active': 1,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> signOut() async {
     await database.update('profile', {'active': 0});
   }
 
-  static Map<String, Object> _entryRow(FoodEntry entry) => {
+  static Map<String, Object?> _entryRow(FoodEntry entry) => {
     'entry_id': entry.id,
     'day': dayKey(entry.date),
     'meal': entry.meal,
@@ -117,6 +143,7 @@ class LocalHealthStore {
     'fat': entry.product.fat,
     'carbs': entry.product.carbs,
     'barcode': entry.product.barcode,
+    'food_water': entry.product.waterPer100g,
   };
 
   Future<List<FoodEntry>> loadEntries() async {
@@ -136,13 +163,26 @@ class LocalHealthStore {
             fat: (row['fat'] as num).toDouble(),
             carbs: (row['carbs'] as num).toDouble(),
             barcode: row['barcode'] as String,
+            waterPer100g: (row['food_water'] as num?)?.toDouble(),
           ),
         ),
     ];
   }
 
-  Future<void> addEntry(FoodEntry entry) async {
-    await database.insert('food_entries', _entryRow(entry));
+  Future<void> addEntries(List<FoodEntry> entries) async {
+    final batch = database.batch();
+    for (final entry in entries) {
+      batch.insert('food_entries', _entryRow(entry));
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> deleteEntry(FoodEntry entry) async {
+    await database.delete(
+      'food_entries',
+      where: 'day = ? AND entry_id = ?',
+      whereArgs: [dayKey(entry.date), entry.id],
+    );
   }
 
   Future<void> deleteMeal(DateTime date, String meal) async {

@@ -1,0 +1,99 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../health/domain/models.dart';
+
+class FoodCatalog {
+  final _client = http.Client();
+
+  void close() => _client.close();
+
+  Future<Map<String, dynamic>> _get(
+    Uri uri, {
+    bool allowMissing = false,
+  }) async {
+    final response = await _client
+        .get(
+          uri,
+          headers: {
+            'User-Agent': 'ANVIA/1.0 (https://github.com/4oys/health_app_ui)',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (allowMissing && response.statusCode == 404) return {};
+    if (response.statusCode != 200) {
+      throw const FormatException('Каталог недоступен');
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  Future<List<Product>> search(String query) async {
+    final data = await _get(
+      Uri.https('search.openfoodfacts.org', '/search', {
+        'q': query,
+        'page_size': '12',
+        'langs': 'ru,en',
+      }),
+    );
+    final hits = data['hits'] as List;
+    final products = <String, Product>{};
+    for (final hit in hits.whereType<Map<String, dynamic>>()) {
+      final product = parseProduct(hit);
+      if (product != null) products.putIfAbsent(product.barcode, () => product);
+    }
+    return products.values.toList();
+  }
+
+  Future<Product?> barcode(String code) async {
+    final data = await _get(
+      Uri.https('world.openfoodfacts.org', '/api/v2/product/$code.json', {
+        'fields': 'code,product_name,product_name_ru,nutriments',
+      }),
+      allowMissing: true,
+    );
+    final product = data['product'];
+    return product is Map<String, dynamic> ? parseProduct(product) : null;
+  }
+
+  static Product? parseProduct(Map<String, dynamic> data) {
+    final nutrients = data['nutriments'];
+    if (nutrients is! Map) return null;
+    double? nutrient(String key) {
+      final raw = nutrients[key];
+      final number = raw is num ? raw.toDouble() : double.tryParse('$raw');
+      return number != null && number.isFinite && number >= 0 ? number : null;
+    }
+
+    final code = (data['code'] ?? '').toString();
+    final name = [data['product_name_ru'], data['product_name']]
+        .whereType<String>()
+        .map((s) => s.trim())
+        .firstWhere((s) => s.isNotEmpty, orElse: () => '');
+    final kj = nutrient('energy-kj_100g') ?? nutrient('energy_100g');
+    final energy =
+        nutrient('energy-kcal_100g') ?? (kj == null ? null : kj / 4.184);
+    final protein = nutrient('proteins_100g');
+    final fat = nutrient('fat_100g');
+    final carbs = nutrient('carbohydrates_100g');
+    final water = nutrient('water_100g');
+    if (code.isEmpty ||
+        name.isEmpty ||
+        energy == null ||
+        protein == null ||
+        fat == null ||
+        carbs == null) {
+      return null;
+    }
+    return Product(
+      id: int.tryParse(code) ?? code.hashCode,
+      name: name,
+      kcal: energy,
+      protein: protein,
+      fat: fat,
+      carbs: carbs,
+      barcode: code,
+      waterPer100g: water != null && water <= 100 ? water : null,
+    );
+  }
+}

@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/theme.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/diary/presentation/diary_screen.dart';
+import 'features/diary/presentation/meal_template_screen.dart';
 import 'features/health/data/local_health_store.dart';
 import 'features/health/domain/calculations.dart';
 import 'features/health/domain/models.dart';
@@ -23,6 +24,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
   bool busy = false;
   final entries = <FoodEntry>[];
   final water = <String, int>{};
+  MealTemplates templates = const MealTemplates();
 
   @override
   void initState() {
@@ -36,6 +38,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
       final saved = await local.loadProfile();
       final savedEntries = await local.loadEntries();
       final savedWater = await local.loadWater();
+      final savedTemplates = await local.loadTemplates();
       if (!mounted) return;
       setState(() {
         profile = saved.profile ?? const UserProfile();
@@ -45,6 +48,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
         water
           ..clear()
           ..addAll(savedWater);
+        templates = savedTemplates;
         step = saved.active ? 4 : 0;
       });
     } catch (error) {
@@ -57,10 +61,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
     if (busy) return;
     busy = true;
     try {
-      await store!.saveProfile(
-        user,
-        initialEntries: _initialEntries(DateTime.now()),
-      );
+      await store!.saveProfile(user);
       await load();
     } catch (error) {
       debugPrint('Не удалось сохранить профиль: $error');
@@ -132,6 +133,9 @@ class _HealthUiAppState extends State<HealthUiApp> {
         store: store!,
         entries: entries,
         water: water,
+        templates: templates,
+        onTemplatesChanged: (value) => setState(() => templates = value),
+        onProfileChanged: (value) => setState(() => profile = value),
         onExit: () => setState(() => step = 0),
       ),
     },
@@ -304,18 +308,31 @@ class SetupScreen extends StatefulWidget {
   const SetupScreen({
     super.key,
     required this.user,
+    this.editing = false,
     required this.onBack,
     required this.onContinue,
   });
   final UserProfile user;
+  final bool editing;
   final VoidCallback onBack;
   final ValueChanged<UserProfile> onContinue;
   @override
   State<SetupScreen> createState() => _SetupScreenState();
 }
 
+String _activityKey(String value) => switch (value) {
+  'Минимальный' => 'Минимальная',
+  'Лёгкий' => 'Лёгкая',
+  'Умеренный' => 'Умеренная',
+  'Высокий' => 'Высокая',
+  'Очень высокий' => 'Очень высокая',
+  _ => value,
+};
+
 class _SetupScreenState extends State<SetupScreen> {
   final formKey = GlobalKey<FormState>();
+  late final name = TextEditingController(text: widget.user.name);
+  late final email = TextEditingController(text: widget.user.email);
   late final age = TextEditingController(text: widget.user.age.toString());
   late final height = TextEditingController(
     text: widget.user.heightCm.toStringAsFixed(0),
@@ -331,6 +348,8 @@ class _SetupScreenState extends State<SetupScreen> {
   late String activityLevel = widget.user.activityLevel;
   @override
   void dispose() {
+    name.dispose();
+    email.dispose();
     age.dispose();
     height.dispose();
     weight.dispose();
@@ -340,7 +359,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   String? validNumber(String? value) {
     final number = double.tryParse((value ?? '').replaceAll(',', '.'));
-    return number == null || number <= 0 || number > 300
+    return number == null || !number.isFinite || number <= 0 || number > 300
         ? 'Введите корректное значение'
         : null;
   }
@@ -356,7 +375,7 @@ class _SetupScreenState extends State<SetupScreen> {
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
         children: [
           Text(
-            'Настройка профиля',
+            widget.editing ? 'Редактировать профиль' : 'Настройка профиля',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 8),
@@ -367,6 +386,24 @@ class _SetupScreenState extends State<SetupScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (widget.editing) ...[
+                    TextFormField(
+                      controller: name,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(labelText: 'Имя'),
+                      validator: (value) =>
+                          (value ?? '').trim().isEmpty ? 'Введите имя' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: email,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Электронная почта',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   DropdownButtonFormField<String>(
                     initialValue: sex,
                     decoration: const InputDecoration(labelText: 'Пол'),
@@ -476,7 +513,8 @@ class _SetupScreenState extends State<SetupScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                activityLevel == option.$1
+                                _activityKey(activityLevel) ==
+                                        _activityKey(option.$1)
                                     ? Icons.radio_button_checked
                                     : Icons.radio_button_unchecked,
                                 color: AppColors.green,
@@ -509,11 +547,15 @@ class _SetupScreenState extends State<SetupScreen> {
                     ),
                   const SizedBox(height: 20),
                   PrimaryButton(
-                    text: 'Открыть главную',
+                    text: widget.editing
+                        ? 'Сохранить профиль'
+                        : 'Открыть главную',
                     onPressed: () {
                       if (formKey.currentState!.validate()) {
                         widget.onContinue(
                           widget.user.copyWith(
+                            name: name.text.trim(),
+                            email: email.text.trim(),
                             age: int.parse(age.text),
                             sex: sex,
                             heightCm: number(height),
@@ -554,16 +596,6 @@ const _catalog = <Product>[
     carbs: 0,
   ),
 ];
-List<FoodEntry> _initialEntries(DateTime date) => [
-  FoodEntry(
-    id: 1,
-    product: _catalog[0],
-    meal: 'Завтрак',
-    grams: 250,
-    date: date,
-  ),
-  FoodEntry(id: 2, product: _catalog[1], meal: 'Обед', grams: 180, date: date),
-];
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -573,10 +605,16 @@ class AppShell extends StatefulWidget {
     required this.store,
     required this.entries,
     required this.water,
+    required this.templates,
+    required this.onTemplatesChanged,
+    required this.onProfileChanged,
   });
   final LocalHealthStore store;
   final List<FoodEntry> entries;
   final Map<String, int> water;
+  final MealTemplates templates;
+  final ValueChanged<MealTemplates> onTemplatesChanged;
+  final ValueChanged<UserProfile> onProfileChanged;
   final VoidCallback onExit;
   final UserProfile user;
   @override
@@ -590,12 +628,13 @@ class _AppShellState extends State<AppShell> {
   Future<void> pendingWrite = Future<void>.value();
   bool exiting = false;
 
-  void write(Future<void> Function() action) {
-    if (exiting) return;
-    pendingWrite = pendingWrite.then((_) async {
+  Future<bool> write(Future<void> Function() action) {
+    if (exiting) return Future.value(false);
+    final operation = pendingWrite.then((_) async {
       try {
         await action();
         if (mounted) setState(() {});
+        return true;
       } catch (error) {
         debugPrint('Не удалось сохранить изменения: $error');
         if (mounted) {
@@ -605,8 +644,43 @@ class _AppShellState extends State<AppShell> {
             ),
           );
         }
+        return false;
       }
     });
+    pendingWrite = operation.then((_) {});
+    return operation;
+  }
+
+  Future<void> editProfile() async {
+    final updated = await Navigator.of(context).push<UserProfile>(
+      MaterialPageRoute(
+        builder: (context) => SetupScreen(
+          user: user,
+          editing: true,
+          onBack: () => Navigator.pop(context),
+          onContinue: (value) => Navigator.pop(context, value),
+        ),
+      ),
+    );
+    if (!mounted || updated == null) return;
+    await write(() async {
+      await widget.store.saveProfile(updated);
+      if (mounted) widget.onProfileChanged(updated);
+    });
+  }
+
+  void editTemplates() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MealTemplateScreen(
+          templates: widget.templates,
+          onSave: (value) => write(() async {
+            await widget.store.saveTemplates(value);
+            if (mounted) widget.onTemplatesChanged(value);
+          }),
+        ),
+      ),
+    );
   }
 
   void changeWater(int delta) {
@@ -712,23 +786,30 @@ class _AppShellState extends State<AppShell> {
           catalog: _catalog,
           date: date,
           onDateSelected: (value) => setState(() => date = value),
-          onAddEntry: (entry) => write(() async {
-            await widget.store.addEntry(entry);
-            entries.add(entry);
+          plannedMeals: widget.templates.forDate(date),
+          onAddEntries: (items) => write(() async {
+            await widget.store.addEntries(items);
+            entries.addAll(items);
           }),
-          onDeleteMeal: (meal) {
-            final day = date;
-            write(() async {
-              await widget.store.deleteMeal(day, meal);
-              entries.removeWhere(
-                (entry) =>
-                    DateUtils.isSameDay(entry.date, day) && entry.meal == meal,
-              );
-            });
-          },
+          onDeleteMeal: (day, meal) => write(() async {
+            await widget.store.deleteMeal(day, meal);
+            entries.removeWhere(
+              (entry) =>
+                  DateUtils.isSameDay(entry.date, day) && entry.meal == meal,
+            );
+          }),
+          onDeleteEntry: (entry) => write(() async {
+            await widget.store.deleteEntry(entry);
+            entries.remove(entry);
+          }),
         ),
         AnalyticsScreen(user: user),
-        ProfileScreen(user: user, onExit: signOut),
+        ProfileScreen(
+          user: user,
+          onExit: signOut,
+          onEdit: editProfile,
+          onTemplates: editTemplates,
+        ),
       ],
     ),
     bottomNavigationBar: NavigationBar(
@@ -930,7 +1011,15 @@ class WeightLinePainter extends CustomPainter {
 }
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.user, required this.onExit});
+  const ProfileScreen({
+    super.key,
+    required this.user,
+    required this.onExit,
+    required this.onEdit,
+    required this.onTemplates,
+  });
+  final VoidCallback onEdit;
+  final VoidCallback onTemplates;
   final UserProfile user;
   final VoidCallback onExit;
   @override
@@ -940,14 +1029,6 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   bool health = false;
   bool notifications = true;
-
-  Future<void> openProfileDetails() => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => EditProfileSheet(user: widget.user),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -959,7 +1040,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final targetNote = remaining < 0.05
         ? 'Цель достигнута'
         : 'Осталось ${remaining.toStringAsFixed(1)} кг';
-    final activityDescription = switch (widget.user.activityLevel) {
+    final activityDescription = switch (_activityKey(
+      widget.user.activityLevel,
+    )) {
       'Минимальная' => 'Почти без тренировок',
       'Лёгкая' => '1–2 тренировки в неделю',
       'Умеренная' => '3–4 тренировки в неделю',
@@ -1013,7 +1096,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 width: double.infinity,
                 height: 52,
                 child: FilledButton.icon(
-                  onPressed: openProfileDetails,
+                  onPressed: widget.onEdit,
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Редактировать профиль'),
                   style: FilledButton.styleFrom(
@@ -1121,6 +1204,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 14),
         OutlinedButton.icon(
+          onPressed: widget.onTemplates,
+          icon: const Icon(Icons.calendar_view_week),
+          label: const Text('Шаблоны приёмов пищи'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
           onPressed: () {
             Navigator.of(
               context,
@@ -1203,73 +1292,5 @@ class MetricCard extends StatelessWidget {
         ],
       ),
     ),
-  );
-}
-
-class EditProfileSheet extends StatelessWidget {
-  const EditProfileSheet({super.key, required this.user});
-
-  final UserProfile user;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-    child: SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Редактировать профиль',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Параметры пока доступны только для просмотра',
-            style: TextStyle(color: AppColors.muted),
-          ),
-          const SizedBox(height: 20),
-          _ProfileValue(label: 'Имя', value: user.name),
-          const SizedBox(height: 12),
-          _ProfileValue(
-            label: 'Рост, см',
-            value: user.heightCm.toStringAsFixed(0),
-          ),
-          const SizedBox(height: 12),
-          _ProfileValue(
-            label: 'Текущий вес, кг',
-            value: user.weightKg.toStringAsFixed(1),
-          ),
-          const SizedBox(height: 12),
-          _ProfileValue(
-            label: 'Желаемый вес, кг',
-            value: user.targetKg.toStringAsFixed(1),
-          ),
-          const SizedBox(height: 12),
-          _ProfileValue(label: 'Активность', value: user.activityLevel),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Закрыть'),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _ProfileValue extends StatelessWidget {
-  const _ProfileValue({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => InputDecorator(
-    decoration: InputDecoration(labelText: label),
-    child: Text(value),
   );
 }
