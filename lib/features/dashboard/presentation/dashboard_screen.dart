@@ -93,22 +93,22 @@ class DashboardScreen extends StatelessWidget {
               : '●  Пример данных активности',
           style: const TextStyle(fontSize: 11, color: AppColors.green),
         ),
-        const SizedBox(height: 20),
-        WhiteCard(
+        const SizedBox(height: 14),
+        AppCard(
           child: Column(
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Баланс энергии',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
                   _Badge('Норма ${user.calorieTarget} ккал'),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -163,138 +163,67 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
-              const Divider(height: 1, color: AppColors.pale),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  _Macro(
-                    'Углеводы',
-                    HealthCalculations.totalCarbs(entries),
-                    260 * macroScale,
-                  ),
-                  _Macro(
-                    'Белки',
-                    HealthCalculations.totalProtein(entries),
-                    140 * macroScale,
-                  ),
-                  _Macro(
-                    'Жиры',
-                    HealthCalculations.totalFat(entries),
-                    70 * macroScale,
-                  ),
-                ],
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: AppColors.cardOutline),
+              const SizedBox(height: 12),
+              _Macro(
+                'Белки',
+                HealthCalculations.totalProtein(entries),
+                140 * macroScale,
+              ),
+              const SizedBox(height: 8),
+              _Macro(
+                'Жиры',
+                HealthCalculations.totalFat(entries),
+                70 * macroScale,
+              ),
+              const SizedBox(height: 8),
+              _Macro(
+                'Углеводы',
+                HealthCalculations.totalCarbs(entries),
+                260 * macroScale,
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: WhiteCard(
-                child: SizedBox(
-                  height: 140,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Icon(Icons.favorite, color: Colors.red),
-                          Text('Пульс', style: TextStyle(fontSize: 12)),
-                        ],
-                      ),
-                      RichText(
-                        text: TextSpan(
-                          children: [
-                            TextSpan(
-                              text: activity.heartRate == 0
-                                  ? '—'
-                                  : '${activity.heartRate}',
-                              style: const TextStyle(
-                                fontSize: 29,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                            const TextSpan(
-                              text: ' уд/мин',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Text(
-                        '━━━━╱╲╱╲━━━━',
-                        style: TextStyle(color: AppColors.green),
-                      ),
-                      Text(
-                        healthConnected
-                            ? 'Последнее измерение'
-                            : healthSyncEnabled
-                            ? 'Данных пока нет'
-                            : 'В покое: 64 уд/мин',
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                    ],
+        const SizedBox(height: 14),
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ActivityMetric(
+                    icon: Icons.favorite_border,
+                    label: 'Пульс',
+                    value: activity.heartRate == 0
+                        ? '— уд/мин'
+                        : '${activity.heartRate} уд/мин',
+                    detail: healthConnected
+                        ? 'Последнее измерение'
+                        : healthSyncEnabled
+                        ? 'Данных пока нет'
+                        : 'В покое: 64 уд/мин',
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: WhiteCard(
-                child: SizedBox(
-                  height: 140,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Icon(Icons.directions_walk, color: AppColors.green),
-                          Flexible(
-                            child: Text(
-                              'Активность',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        '${activity.steps} шагов',
-                        style: const TextStyle(
-                          fontSize: 23,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      LinearProgressIndicator(
-                        value: HealthCalculations.progress(
-                          activity.steps,
-                          10000,
-                        ),
-                        color: AppColors.green,
-                        backgroundColor: AppColors.pale,
-                      ),
-                      const Text(
-                        'Цель: 10 000 шагов',
-                        style: TextStyle(fontSize: 11),
-                      ),
-                    ],
+                const VerticalDivider(width: 20, color: AppColors.cardOutline),
+                Expanded(
+                  child: _ActivityMetric(
+                    icon: Icons.directions_walk_outlined,
+                    label: 'Шаги',
+                    value: '${activity.steps} шагов',
+                    detail: 'Цель: 10 000 шагов',
+                    progress: HealthCalculations.progress(
+                      activity.steps,
+                      10000,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
         WaterTracker(
           volumeMl: waterMl,
           lastAddedMl: lastWaterAdditionMl,
@@ -303,6 +232,52 @@ class DashboardScreen extends StatelessWidget {
           onAdd: onAddWater,
           onUndo: onUndoWater,
         ),
+      ],
+    );
+  }
+}
+
+class _ActivityMetric extends StatelessWidget {
+  const _ActivityMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.detail,
+    this.progress,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final String detail;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 18, color: AppColors.green),
+            const SizedBox(width: 6),
+            Flexible(child: Text(label, style: text.bodySmall)),
+          ],
+        ),
+        const SizedBox(height: 3),
+        Text(value, style: text.titleMedium),
+        if (progress case final fraction?) ...[
+          const SizedBox(height: 4),
+          LinearProgressIndicator(
+            value: fraction,
+            minHeight: 3,
+            borderRadius: BorderRadius.circular(4),
+            backgroundColor: AppColors.pale,
+          ),
+        ],
+        const SizedBox(height: 3),
+        Text(detail, style: text.bodySmall?.copyWith(color: AppColors.muted)),
       ],
     );
   }
@@ -396,36 +371,32 @@ class _Macro extends StatelessWidget {
   final double value;
   final double target;
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, color: AppColors.ink),
-          ),
-          const SizedBox(height: 8),
-          LinearProgressIndicator(
-            value: HealthCalculations.progress(value, target),
-            minHeight: 6,
-            borderRadius: BorderRadius.circular(6),
-            color: AppColors.green,
-            backgroundColor: AppColors.pale,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${value.round()} / ${target.round()} г',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        flex: 3,
+        child: Text(label, style: Theme.of(context).textTheme.bodySmall),
       ),
-    ),
+      const SizedBox(width: 6),
+      Expanded(
+        flex: 4,
+        child: LinearProgressIndicator(
+          value: HealthCalculations.progress(value, target),
+          minHeight: 6,
+          borderRadius: BorderRadius.circular(6),
+          color: AppColors.green,
+          backgroundColor: AppColors.pale,
+        ),
+      ),
+      const SizedBox(width: 6),
+      Expanded(
+        flex: 3,
+        child: Text(
+          '${value.round()} / ${target.round()} г',
+          textAlign: TextAlign.end,
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+      ),
+    ],
   );
 }

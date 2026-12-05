@@ -143,7 +143,7 @@ class _HelpQuestion extends StatelessWidget {
   final String answer;
 
   @override
-  Widget build(BuildContext context) => WhiteCard(
+  Widget build(BuildContext context) => AppCard(
     child: ExpansionTile(
       tilePadding: EdgeInsets.zero,
       childrenPadding: const EdgeInsets.only(bottom: 8),

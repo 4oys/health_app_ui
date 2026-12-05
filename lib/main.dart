@@ -238,7 +238,7 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
           const SizedBox(height: 8),
           const SizedBox(height: 24),
-          WhiteCard(
+          AppCard(
             child: Form(
               key: formKey,
               child: Column(
@@ -387,7 +387,7 @@ class _SetupScreenState extends State<SetupScreen> {
           ),
           const SizedBox(height: 8),
           const SizedBox(height: 20),
-          WhiteCard(
+          AppCard(
             child: Form(
               key: formKey,
               child: Column(
@@ -934,7 +934,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 16),
-        WhiteCard(
+        AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -957,7 +957,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        WhiteCard(
+        AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -990,7 +990,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        WhiteCard(
+        AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1127,7 +1127,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       children: [
         Text('Мой профиль', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 16),
-        WhiteCard(
+        AppCard(
           child: Column(
             children: [
               Row(
@@ -1238,7 +1238,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
         const SizedBox(height: 14),
-        WhiteCard(
+        AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1253,7 +1253,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        WhiteCard(
+        AppCard(
           child: Column(
             children: [
               SwitchListTile(
@@ -1316,7 +1316,7 @@ class MetricCard extends StatelessWidget {
   final String? note;
   final Color noteColor;
   @override
-  Widget build(BuildContext context) => WhiteCard(
+  Widget build(BuildContext context) => AppCard(
     padding: const EdgeInsets.all(16),
     child: SizedBox(
       height: 140,

@@ -33,7 +33,7 @@ class WaterTracker extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final progress = (volumeMl / goalMl).clamp(0.0, 1.0);
-    return WhiteCard(
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -95,7 +95,7 @@ class WaterTracker extends StatelessWidget {
                       : const Duration(milliseconds: 650),
                   curve: Curves.easeInOutCubic,
                   builder: (context, level, _) => CustomPaint(
-                    size: const Size(88, 132),
+                    size: const Size(78, 117),
                     painter: _BottlePainter(level),
                   ),
                 ),
@@ -108,14 +108,23 @@ class WaterTracker extends StatelessWidget {
             runSpacing: 4,
             children: [
               FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
                 onPressed: () => onAdd(250),
                 child: const Text('+250 мл'),
               ),
               FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
                 onPressed: () => onAdd(500),
                 child: const Text('+500 мл'),
               ),
               OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
                 onPressed: () => _showVolumeDialog(context),
                 child: const Text('Свой объём'),
               ),

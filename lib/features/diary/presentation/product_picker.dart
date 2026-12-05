@@ -226,7 +226,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                     ),
                     const SizedBox(height: 12),
                     if (draft.isNotEmpty)
-                      WhiteCard(
+                      AppCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -320,7 +320,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                         ),
                       ),
                     if (product != null) ...[
-                      WhiteCard(
+                      AppCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -422,10 +422,10 @@ class _ProductResult extends StatelessWidget {
         : '';
     final secondaryStyle = theme.bodySmall?.copyWith(color: AppColors.muted);
 
-    return WhiteCard(
+    return AppCard(
       padding: EdgeInsets.zero,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppCard.radius,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(14),

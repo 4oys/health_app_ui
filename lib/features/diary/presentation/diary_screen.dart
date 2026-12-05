@@ -163,7 +163,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
   Widget _mealCard(String meal, List<FoodEntry> entries) {
     final isOpen = expanded.contains(meal);
     final kcal = entries.fold<double>(0, (sum, entry) => sum + entry.kcal);
-    return WhiteCard(
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -397,7 +397,7 @@ class _DayButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Material(
-        color: selected ? AppColors.green : Colors.white,
+        color: selected ? AppColors.green : AppColors.card,
         borderRadius: BorderRadius.circular(15),
         child: InkWell(
           borderRadius: BorderRadius.circular(15),

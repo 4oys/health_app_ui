@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 class AppColors {
-  static const background = Color(0xFFF0FBF4);
+  static const background = Color(0xFFF6FAF5);
+  static const card = Color(0xFFEAF7E3);
+  static const cardOutline = Color(0xFFD0E4CC);
+  static const field = Color(0xFFFDFEFC);
   static const green = Color(0xFF006F51);
   static const mint = Color(0xFFDCF8EB);
-  static const pale = Color(0xFFE8F2EE);
+  static const pale = Color(0xFFD7EBD9);
   static const ink = Color(0xFF142033);
-  static const muted = Color(0xFF718294);
+  static const muted = Color(0xFF52685C);
   static const orange = Color(0xFFFF8740);
   static const blue = Color(0xFF2868D9);
 }
@@ -18,7 +21,12 @@ ThemeData buildTheme() {
     colorScheme: ColorScheme.fromSeed(
       seedColor: AppColors.green,
       primary: AppColors.green,
-      surface: Colors.white,
+      surface: AppColors.field,
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: AppColors.background,
+      foregroundColor: AppColors.ink,
+      surfaceTintColor: Colors.transparent,
     ),
     fontFamily: 'Roboto',
     textTheme: const TextTheme(
@@ -40,37 +48,44 @@ ThemeData buildTheme() {
       bodyMedium: TextStyle(fontSize: 14, color: AppColors.ink),
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: AppColors.card,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: AppCard.shape,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppColors.field,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),
-        borderSide: const BorderSide(color: Color(0xFFDCE5EE)),
+        borderSide: const BorderSide(color: AppColors.cardOutline),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),
-        borderSide: const BorderSide(color: Color(0xFFDCE5EE)),
+        borderSide: const BorderSide(color: AppColors.cardOutline),
       ),
     ),
   );
 }
 
-class WhiteCard extends StatelessWidget {
-  const WhiteCard({
+class AppCard extends StatelessWidget {
+  const AppCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(20),
+    this.padding = const EdgeInsets.all(18),
   });
+  static const radius = BorderRadius.all(Radius.circular(16));
+  static const shape = RoundedRectangleBorder(
+    borderRadius: radius,
+    side: BorderSide(color: AppColors.cardOutline),
+  );
+
   final Widget child;
   final EdgeInsets padding;
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(20),
+    color: AppColors.card,
+    shape: shape,
+    clipBehavior: Clip.antiAlias,
     child: Padding(
       padding: padding,
       child: SizedBox(width: double.infinity, child: child),

@@ -143,7 +143,7 @@ class _MealTemplateScreenState extends State<MealTemplateScreen> {
     List<String> meals,
     Set<int> days,
     Widget action,
-  ) => WhiteCard(
+  ) => AppCard(
     child: Row(
       children: [
         Expanded(
@@ -388,7 +388,7 @@ class _TemplateEditorState extends State<_TemplateEditor> {
                                 color: Theme.of(context)
                                     .colorScheme
                                     .errorContainer,
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: AppCard.radius,
                               ),
                               child: Text(
                                 'Убрать',
@@ -402,7 +402,7 @@ class _TemplateEditorState extends State<_TemplateEditor> {
                             child: ReorderableDelayedDragStartListener(
                               index: index,
                               enabled: !saving,
-                              child: WhiteCard(
+                              child: AppCard(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 8,
