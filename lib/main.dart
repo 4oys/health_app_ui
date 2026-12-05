@@ -413,6 +413,7 @@ class _SetupScreenState extends State<SetupScreen> {
                   ],
                   DropdownButtonFormField<String>(
                     initialValue: sex,
+                    style: Theme.of(context).textTheme.bodyLarge,
                     decoration: const InputDecoration(labelText: 'Пол'),
                     items: ['Мужской', 'Женский']
                         .map(
