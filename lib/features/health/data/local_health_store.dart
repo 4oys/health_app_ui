@@ -19,7 +19,7 @@ class LocalHealthStore {
     return LocalHealthStore(
       await openDatabase(
         '${await getDatabasesPath()}/anvia_local.db',
-        version: 6,
+        version: 7,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
@@ -33,6 +33,7 @@ class LocalHealthStore {
           if (from < 4) await _createWaterSettings(db);
           if (from < 5) await _createWaterAdditions(db);
           if (from < 6) await _createWeightHistory(db);
+          if (from < 7) await _createAppSettings(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -67,9 +68,31 @@ class LocalHealthStore {
           await _createWaterSettings(db);
           await _createWaterAdditions(db);
           await _createWeightHistory(db);
+          await _createAppSettings(db);
         },
       ),
     );
+  }
+
+  static Future<void> _createAppSettings(Database db) => db.execute(
+    'CREATE TABLE app_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  );
+
+  Future<String?> loadThemeMode() async {
+    final rows = await database.query(
+      'app_settings',
+      where: 'name = ?',
+      whereArgs: ['theme_mode'],
+      limit: 1,
+    );
+    return rows.firstOrNull?['value'] as String?;
+  }
+
+  Future<void> saveThemeMode(String value) async {
+    await database.insert('app_settings', {
+      'name': 'theme_mode',
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static Future<void> _createWeightHistory(Database db) => db.execute(

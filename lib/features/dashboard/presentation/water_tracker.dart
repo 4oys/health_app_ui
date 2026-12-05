@@ -16,11 +16,12 @@ class WaterTracker extends StatelessWidget {
   static const _buttonShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(10)),
   );
-  static final _secondaryButton = OutlinedButton.styleFrom(
-    padding: const EdgeInsets.symmetric(horizontal: 10),
-    shape: _buttonShape,
-    side: const BorderSide(color: AppColors.cardOutline),
-  );
+  ButtonStyle _secondaryButton(BuildContext context) =>
+      OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        shape: _buttonShape,
+        side: BorderSide(color: context.colors.cardOutline),
+      );
 
   final int volumeMl;
   final int? lastAddedMl;
@@ -87,8 +88,8 @@ class WaterTracker extends StatelessWidget {
                       progress == 1
                           ? 'Цель достигнута'
                           : 'Осталось ${goalMl - volumeMl} мл',
-                      style: const TextStyle(
-                        color: AppColors.green,
+                      style: TextStyle(
+                        color: context.colors.green,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -105,7 +106,7 @@ class WaterTracker extends StatelessWidget {
                   curve: Curves.easeInOutCubic,
                   builder: (context, level, _) => CustomPaint(
                     size: const Size(66, 99),
-                    painter: _BottlePainter(level),
+                    painter: _BottlePainter(level, context.colors),
                   ),
                 ),
               ),
@@ -125,12 +126,12 @@ class WaterTracker extends StatelessWidget {
                 child: const Text('+250 мл'),
               ),
               OutlinedButton(
-                style: _secondaryButton,
+                style: _secondaryButton(context),
                 onPressed: () => onAdd(500),
                 child: const Text('+500 мл'),
               ),
               OutlinedButton(
-                style: _secondaryButton,
+                style: _secondaryButton(context),
                 onPressed: () => _showVolumeDialog(context),
                 child: const Text('Свой объём'),
               ),
@@ -214,7 +215,9 @@ class _VolumeDialogState extends State<_VolumeDialog> {
 }
 
 class _BottlePainter extends CustomPainter {
-  const _BottlePainter(this.level);
+  const _BottlePainter(this.level, this.colors);
+
+  final AppColors colors;
 
   final double level;
 
@@ -236,7 +239,7 @@ class _BottlePainter extends CustomPainter {
       ..cubicTo(14, 39, 30, 38, 30, 31)
       ..close();
 
-    canvas.drawPath(bottle, Paint()..color = const Color(0xFFEAF7F6));
+    canvas.drawPath(bottle, Paint()..color = colors.field);
     if (level > 0) {
       final surface = 127 - 98 * level;
       final waveHeight = level < .08 ? 3 * level / .08 : 3.0;
@@ -258,10 +261,12 @@ class _BottlePainter extends CustomPainter {
       canvas.drawPath(
         water,
         Paint()
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF75DCC8), Color(0xFF38A5B6)],
+            colors: colors == AppColors.dark
+                ? const [Color(0xFF60A997), Color(0xFF2C6970)]
+                : const [Color(0xFF75DCC8), Color(0xFF38A5B6)],
           ).createShader(Rect.fromLTRB(12, surface, 76, 128)),
       );
       canvas.restore();
@@ -269,12 +274,16 @@ class _BottlePainter extends CustomPainter {
     canvas.drawPath(
       bottle,
       Paint()
-        ..color = const Color(0xFF317C82)
+        ..color = colors == AppColors.dark
+            ? const Color(0xFF82B7AC)
+            : const Color(0xFF317C82)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
     final tick = Paint()
-      ..color = const Color(0xFF317C82)
+      ..color = colors == AppColors.dark
+          ? const Color(0xFF82B7AC)
+          : const Color(0xFF317C82)
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
     for (final y in [55.0, 79.0, 103.0]) {
@@ -285,11 +294,12 @@ class _BottlePainter extends CustomPainter {
         const Rect.fromLTRB(28, 7, 60, 21),
         const Radius.circular(4),
       ),
-      Paint()..color = AppColors.green,
+      Paint()..color = colors.green,
     );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_BottlePainter oldDelegate) => oldDelegate.level != level;
+  bool shouldRepaint(_BottlePainter oldDelegate) =>
+      oldDelegate.level != level || oldDelegate.colors != colors;
 }

@@ -154,7 +154,7 @@ class _MealTemplateScreenState extends State<MealTemplateScreen> {
               const SizedBox(height: 4),
               Text(
                 _daySummary(days),
-                style: const TextStyle(color: AppColors.green),
+                style: TextStyle(color: context.colors.green),
               ),
               const SizedBox(height: 4),
               Text(

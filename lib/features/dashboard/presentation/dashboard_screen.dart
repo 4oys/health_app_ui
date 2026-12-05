@@ -73,8 +73,8 @@ class DashboardScreen extends StatelessWidget {
       children: [
         Text(
           '$weekday, ${date.day} $month',
-          style: const TextStyle(
-            color: AppColors.green,
+          style: TextStyle(
+            color: context.colors.green,
             fontSize: 11,
             fontWeight: FontWeight.w700,
           ),
@@ -92,7 +92,7 @@ class DashboardScreen extends StatelessWidget {
                 : healthConnected
                 ? '●  Данные системы здоровья'
                 : '●  Синхронизация включена, данных за день нет',
-            style: const TextStyle(fontSize: 11, color: AppColors.green),
+            style: TextStyle(fontSize: 11, color: context.colors.green),
           ),
         ],
         const SizedBox(height: 10),
@@ -119,6 +119,7 @@ class DashboardScreen extends StatelessWidget {
                   width: double.infinity,
                   child: CustomPaint(
                     painter: _EnergyArcPainter(
+                      colors: context.colors,
                       progress: HealthCalculations.progress(
                         kcal,
                         targets.calories,
@@ -135,18 +136,18 @@ class DashboardScreen extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               child: Text(
                                 '${remaining.abs()} ккал',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 28,
                                   fontWeight: FontWeight.w800,
-                                  color: AppColors.ink,
+                                  color: context.colors.ink,
                                 ),
                               ),
                             ),
                             Text(
                               remaining < 0 ? 'Сверх нормы' : 'Осталось',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.muted,
+                                color: context.colors.muted,
                               ),
                             ),
                           ],
@@ -162,7 +163,11 @@ class DashboardScreen extends StatelessWidget {
                   Expanded(
                     child: _EnergyValue(value: '$kcal', label: 'Съедено'),
                   ),
-                  Container(height: 28, width: 1, color: AppColors.cardOutline),
+                  Container(
+                    height: 28,
+                    width: 1,
+                    color: context.colors.cardOutline,
+                  ),
                   Expanded(
                     child: _EnergyValue(
                       value: activity.burnedCalories?.toString() ?? '—',
@@ -172,7 +177,7 @@ class DashboardScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              const Divider(height: 1, color: AppColors.cardOutline),
+              Divider(height: 1, color: context.colors.cardOutline),
               const SizedBox(height: 12),
               _Macro(
                 NutrientStyle.protein,
@@ -212,7 +217,7 @@ class DashboardScreen extends StatelessWidget {
                         : 'Последнее измерение',
                   ),
                 ),
-                const VerticalDivider(width: 20, color: AppColors.cardOutline),
+                VerticalDivider(width: 20, color: context.colors.cardOutline),
                 Expanded(
                   child: _ActivityMetric(
                     icon: Icons.directions_walk_outlined,
@@ -267,7 +272,7 @@ class _ActivityMetric extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 18, color: AppColors.green),
+            Icon(icon, size: 18, color: context.colors.green),
             const SizedBox(width: 6),
             Flexible(child: Text(label, style: text.bodySmall)),
           ],
@@ -280,14 +285,14 @@ class _ActivityMetric extends StatelessWidget {
             value: fraction,
             minHeight: 3,
             borderRadius: BorderRadius.circular(4),
-            backgroundColor: AppColors.pale,
+            backgroundColor: context.colors.pale,
           ),
         ],
         if (detail != null) ...[
           const SizedBox(height: 3),
           Text(
             detail!,
-            style: text.bodySmall?.copyWith(color: AppColors.muted),
+            style: text.bodySmall?.copyWith(color: context.colors.muted),
           ),
         ],
       ],
@@ -302,14 +307,14 @@ class _Badge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
     decoration: BoxDecoration(
-      color: AppColors.pale,
+      color: context.colors.pale,
       borderRadius: BorderRadius.circular(20),
     ),
     child: Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 10,
-        color: AppColors.green,
+        color: context.colors.green,
         fontWeight: FontWeight.w700,
       ),
     ),
@@ -330,10 +335,10 @@ class _EnergyValue extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w800,
-            color: AppColors.ink,
+            color: context.colors.ink,
           ),
         ),
       ),
@@ -341,14 +346,16 @@ class _EnergyValue extends StatelessWidget {
       Text(
         label,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 11, color: AppColors.muted),
+        style: TextStyle(fontSize: 11, color: context.colors.muted),
       ),
     ],
   );
 }
 
 class _EnergyArcPainter extends CustomPainter {
-  const _EnergyArcPainter({required this.progress});
+  const _EnergyArcPainter({required this.progress, required this.colors});
+
+  final AppColors colors;
 
   final double progress;
 
@@ -358,14 +365,14 @@ class _EnergyArcPainter extends CustomPainter {
     const start = math.pi;
     const sweep = math.pi;
     final track = Paint()
-      ..color = AppColors.pale
+      ..color = colors.pale
       ..style = PaintingStyle.stroke
       ..strokeWidth = 11
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(rect, start, sweep, false, track);
     if (progress <= 0) return;
     final fill = Paint()
-      ..color = const Color(0xFF45B98B)
+      ..color = colors.green
       ..style = PaintingStyle.stroke
       ..strokeWidth = 11
       ..strokeCap = StrokeCap.round;
@@ -374,7 +381,7 @@ class _EnergyArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EnergyArcPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.colors != colors;
 }
 
 class _Macro extends StatelessWidget {
@@ -390,7 +397,7 @@ class _Macro extends StatelessWidget {
         child: Text(
           nutrient.label,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: nutrient.foreground,
+            color: nutrient.foreground(context),
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -402,8 +409,8 @@ class _Macro extends StatelessWidget {
           value: HealthCalculations.progress(value, target),
           minHeight: 6,
           borderRadius: BorderRadius.circular(6),
-          color: nutrient.foreground,
-          backgroundColor: nutrient.background,
+          color: nutrient.foreground(context),
+          backgroundColor: nutrient.background(context),
         ),
       ),
       const SizedBox(width: 6),
@@ -413,7 +420,7 @@ class _Macro extends StatelessWidget {
           '${value.round()} / $target г',
           textAlign: TextAlign.end,
           style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: nutrient.foreground),
+              ?.copyWith(color: nutrient.foreground(context)),
         ),
       ),
     ],

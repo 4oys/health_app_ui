@@ -12,27 +12,28 @@ class MealIcon extends StatelessWidget {
     final IconData icon;
     final Color foreground;
     final Color background;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     switch (meal) {
       case 'Завтрак':
         icon = Icons.wb_twilight_rounded;
-        foreground = const Color(0xFFE97626);
-        background = const Color(0xFFFFE9DC);
+        foreground = dark ? const Color(0xFFF0A77A) : const Color(0xFFE97626);
+        background = dark ? const Color(0xFF413025) : const Color(0xFFFFE9DC);
       case 'Обед':
         icon = Icons.wb_sunny_rounded;
-        foreground = const Color(0xFF2666C8);
-        background = const Color(0xFFE2EDFF);
+        foreground = dark ? const Color(0xFF9DBDED) : const Color(0xFF2666C8);
+        background = dark ? const Color(0xFF27384E) : const Color(0xFFE2EDFF);
       case 'Перекус':
         icon = Icons.eco_rounded;
-        foreground = const Color(0xFF345A48);
-        background = const Color(0xFFE7F0EA);
+        foreground = dark ? const Color(0xFFA2CBB0) : const Color(0xFF345A48);
+        background = dark ? const Color(0xFF293E34) : const Color(0xFFE7F0EA);
       case 'Ужин':
         icon = Icons.nightlight_round_rounded;
-        foreground = const Color(0xFF7664A2);
-        background = const Color(0xFFEDEAF8);
+        foreground = dark ? const Color(0xFFC0AFE8) : const Color(0xFF7664A2);
+        background = dark ? const Color(0xFF393049) : const Color(0xFFEDEAF8);
       default:
         icon = Icons.restaurant_menu_rounded;
-        foreground = AppColors.green;
-        background = AppColors.mint;
+        foreground = context.colors.green;
+        background = context.colors.mint;
     }
     return Container(
       width: 36,

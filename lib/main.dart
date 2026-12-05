@@ -24,6 +24,7 @@ class HealthUiApp extends StatefulWidget {
 
 class _HealthUiAppState extends State<HealthUiApp> {
   int step = -1;
+  ThemeMode themeMode = ThemeMode.dark;
   LocalHealthStore? store;
   bool busy = false;
   final entries = <FoodEntry>[];
@@ -41,6 +42,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
     try {
       final local = store ??= await LocalHealthStore.open();
       final saved = await local.loadProfile();
+      final savedTheme = await local.loadThemeMode();
       final savedEntries = await local.loadEntries();
       final savedWater = await local.loadWater();
       final savedWaterGoal = await local.loadWaterGoal();
@@ -48,6 +50,11 @@ class _HealthUiAppState extends State<HealthUiApp> {
       if (!mounted) return;
       setState(() {
         profile = saved.profile ?? const UserProfile();
+        themeMode = switch (savedTheme) {
+          'light' => ThemeMode.light,
+          'system' => ThemeMode.system,
+          _ => ThemeMode.dark,
+        };
         entries
           ..clear()
           ..addAll(savedEntries);
@@ -85,6 +92,8 @@ class _HealthUiAppState extends State<HealthUiApp> {
     title: 'ANVIA',
     debugShowCheckedModeBanner: false,
     theme: buildTheme(),
+    darkTheme: buildTheme(Brightness.dark),
+    themeMode: themeMode,
     locale: const Locale('ru'),
     supportedLocales: const [Locale('ru')],
     localizationsDelegates: const [
@@ -141,6 +150,8 @@ class _HealthUiAppState extends State<HealthUiApp> {
         entries: entries,
         water: water,
         waterGoalMl: waterGoalMl,
+        themeMode: themeMode,
+        onThemeChanged: (value) => setState(() => themeMode = value),
         onWaterGoalChanged: (value) => setState(() => waterGoalMl = value),
         templates: templates,
         onTemplatesChanged: (value) => setState(() => templates = value),
@@ -172,9 +183,9 @@ class WelcomeScreen extends StatelessWidget {
             const SizedBox(height: 24),
             Text('ANVIA', style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Твой путь к здоровью',
-              style: TextStyle(color: AppColors.muted, fontSize: 16),
+              style: TextStyle(color: context.colors.muted, fontSize: 16),
             ),
             const Spacer(),
             PrimaryButton(text: 'Начать', onPressed: onStart),
@@ -226,10 +237,10 @@ class _AccountScreenState extends State<AccountScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
         children: [
-          const Text(
+          Text(
             'ANVIA',
             style: TextStyle(
-              color: AppColors.green,
+              color: context.colors.green,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -527,7 +538,7 @@ class _SetupScreenState extends State<SetupScreen> {
                                         _activityKey(option.$1)
                                     ? Icons.radio_button_checked
                                     : Icons.radio_button_unchecked,
-                                color: AppColors.green,
+                                color: context.colors.green,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -542,9 +553,9 @@ class _SetupScreenState extends State<SetupScreen> {
                                     ),
                                     Text(
                                       option.$2,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: AppColors.muted,
+                                        color: context.colors.muted,
                                       ),
                                     ),
                                   ],
@@ -617,6 +628,8 @@ class AppShell extends StatefulWidget {
     required this.water,
     required this.waterGoalMl,
     required this.onWaterGoalChanged,
+    required this.themeMode,
+    required this.onThemeChanged,
     required this.templates,
     required this.onTemplatesChanged,
     required this.onProfileChanged,
@@ -625,6 +638,8 @@ class AppShell extends StatefulWidget {
   final List<FoodEntry> entries;
   final Map<String, WaterIntake> water;
   final int waterGoalMl;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeChanged;
   final ValueChanged<int> onWaterGoalChanged;
   final MealTemplates templates;
   final ValueChanged<MealTemplates> onTemplatesChanged;
@@ -869,7 +884,7 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       leading: Padding(
         padding: const EdgeInsets.all(10),
         child: Image.asset('assets/logo.png'),
@@ -882,9 +897,9 @@ class _AppShellState extends State<AppShell> {
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
           const SizedBox(width: 10),
-          const SizedBox(
+          SizedBox(
             height: 22,
-            child: VerticalDivider(width: 1, color: AppColors.cardOutline),
+            child: VerticalDivider(width: 1, color: context.colors.cardOutline),
           ),
           const SizedBox(width: 10),
           Flexible(
@@ -900,9 +915,9 @@ class _AppShellState extends State<AppShell> {
         if (tab != 3)
           IconButton(
             tooltip: 'Выбрать дату',
-            icon: const Icon(
+            icon: Icon(
               Icons.calendar_today_outlined,
-              color: AppColors.green,
+              color: context.colors.green,
             ),
             onPressed: () async {
               final selected = await showDatePicker(
@@ -918,7 +933,7 @@ class _AppShellState extends State<AppShell> {
         if (tab != 3)
           IconButton(
             tooltip: 'Профиль',
-            icon: const Icon(Icons.person_outline, color: AppColors.green),
+            icon: Icon(Icons.person_outline, color: context.colors.green),
             onPressed: () => setState(() => tab = 3),
           ),
       ],
@@ -999,6 +1014,11 @@ class _AppShellState extends State<AppShell> {
           onExit: signOut,
           onEdit: editProfile,
           onTemplates: editTemplates,
+          themeMode: widget.themeMode,
+          onThemeChanged: (value) => write(() async {
+            await widget.store.saveThemeMode(value.name);
+            if (mounted) widget.onThemeChanged(value);
+          }),
           healthConnected: _healthStatus['connected'] == true,
           healthAvailable: _healthStatus['available'] == true,
           healthPartial: _healthStatus['partial'] == true,
@@ -1016,16 +1036,16 @@ class _AppShellState extends State<AppShell> {
       ],
     ),
     bottomNavigationBar: DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppColors.cardOutline)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: context.colors.cardOutline)),
       ),
       child: Padding(
         padding: const EdgeInsets.only(top: 1),
         child: NavigationBar(
           height: 68,
-          backgroundColor: AppColors.field,
+          backgroundColor: context.colors.field,
           surfaceTintColor: Colors.transparent,
-          indicatorColor: AppColors.mint,
+          indicatorColor: context.colors.mint,
           selectedIndex: tab,
           onDestinationSelected: (value) => setState(() => tab = value),
           destinations: const [
@@ -1052,6 +1072,12 @@ class _AppShellState extends State<AppShell> {
   );
 }
 
+String _themeLabel(ThemeMode mode) => switch (mode) {
+  ThemeMode.light => 'Светлая',
+  ThemeMode.dark => 'Тёмная',
+  ThemeMode.system => 'Как на устройстве',
+};
+
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     super.key,
@@ -1059,6 +1085,8 @@ class ProfileScreen extends StatelessWidget {
     required this.onExit,
     required this.onEdit,
     required this.onTemplates,
+    required this.themeMode,
+    required this.onThemeChanged,
     required this.healthConnected,
     required this.healthAvailable,
     required this.healthPartial,
@@ -1068,6 +1096,8 @@ class ProfileScreen extends StatelessWidget {
   });
   final VoidCallback onEdit;
   final VoidCallback onTemplates;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeChanged;
   final UserProfile user;
   final VoidCallback onExit;
   final bool healthConnected;
@@ -1103,13 +1133,13 @@ class ProfileScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 29,
-                    backgroundColor: AppColors.mint,
+                    backgroundColor: context.colors.mint,
                     child: Icon(
                       Icons.person_outline,
                       size: 32,
-                      color: AppColors.green,
+                      color: context.colors.green,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1124,10 +1154,10 @@ class ProfileScreen extends StatelessWidget {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const Text(
+                        Text(
                           'ANVIA · Твой путь к здоровью',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: context.colors.muted),
                         ),
                       ],
                     ),
@@ -1143,8 +1173,8 @@ class ProfileScreen extends StatelessWidget {
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Редактировать профиль'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.pale,
-                    foregroundColor: AppColors.green,
+                    backgroundColor: context.colors.pale,
+                    foregroundColor: context.colors.green,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(13),
                     ),
@@ -1159,8 +1189,8 @@ class ProfileScreen extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: Text(
             '✧ ИМТ ${bmi.toStringAsFixed(1)} · ${HealthCalculations.bmiStatus(bmi)}',
-            style: const TextStyle(
-              color: AppColors.green,
+            style: TextStyle(
+              color: context.colors.green,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1194,7 +1224,7 @@ class ProfileScreen extends StatelessWidget {
                 '${user.targetKg.toStringAsFixed(1)} кг',
                 icon: Icons.flag_outlined,
                 note: targetNote,
-                noteColor: AppColors.orange,
+                noteColor: context.colors.orange,
               ),
             ),
             const SizedBox(width: 12),
@@ -1254,6 +1284,45 @@ class ProfileScreen extends StatelessWidget {
         AppCard(
           child: Column(
             children: [
+              Semantics(
+                container: true,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.palette_outlined),
+                  title: const Text('Оформление'),
+                  subtitle: Text(_themeLabel(themeMode)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final mode = await showDialog<ThemeMode>(
+                      context: context,
+                      builder: (context) => SimpleDialog(
+                        title: const Text('Оформление'),
+                        children: [
+                          for (final option in [
+                            ThemeMode.light,
+                            ThemeMode.dark,
+                            ThemeMode.system,
+                          ])
+                            SimpleDialogOption(
+                              onPressed: () => Navigator.pop(context, option),
+                              child: Row(
+                                children: [
+                                  Expanded(child: Text(_themeLabel(option))),
+                                  if (option == themeMode)
+                                    const Icon(Icons.check),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (context.mounted && mode != null && mode != themeMode) {
+                      onThemeChanged(mode);
+                    }
+                  },
+                ),
+              ),
+              const Divider(height: 1),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Health Connect'),
@@ -1315,13 +1384,13 @@ class MetricCard extends StatelessWidget {
     super.key,
     required this.icon,
     this.note,
-    this.noteColor = AppColors.muted,
+    this.noteColor,
   });
   final String title;
   final String value;
   final IconData icon;
   final String? note;
-  final Color noteColor;
+  final Color? noteColor;
   @override
   Widget build(BuildContext context) => AppCard(
     padding: const EdgeInsets.all(16),
@@ -1335,13 +1404,13 @@ class MetricCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(fontSize: 15, color: AppColors.ink),
+                  style: TextStyle(fontSize: 15, color: context.colors.ink),
                 ),
               ),
               CircleAvatar(
                 radius: 18,
-                backgroundColor: AppColors.pale,
-                child: Icon(icon, color: AppColors.green, size: 19),
+                backgroundColor: context.colors.pale,
+                child: Icon(icon, color: context.colors.green, size: 19),
               ),
             ],
           ),
@@ -1351,8 +1420,8 @@ class MetricCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               value,
-              style: const TextStyle(
-                color: AppColors.ink,
+              style: TextStyle(
+                color: context.colors.ink,
                 fontSize: 25,
                 fontWeight: FontWeight.w800,
               ),
@@ -1364,7 +1433,10 @@ class MetricCard extends StatelessWidget {
               note!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: noteColor),
+              style: TextStyle(
+                fontSize: 12,
+                color: noteColor ?? context.colors.muted,
+              ),
             )
           else
             const SizedBox(height: 28),

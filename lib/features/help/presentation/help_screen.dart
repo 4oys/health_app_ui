@@ -10,24 +10,24 @@ class HelpScreen extends StatelessWidget {
     appBar: AppBar(
       leading: const BackButton(),
       title: const Text('Помощь и вопросы'),
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
     ),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
-        children: const [
+        children: [
           Text(
             'Частые вопросы',
             style: TextStyle(
               fontSize: 25,
               fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+              color: context.colors.ink,
             ),
           ),
           SizedBox(height: 6),
           Text(
             'Как пользоваться ANVIA',
-            style: TextStyle(color: AppColors.muted),
+            style: TextStyle(color: context.colors.muted),
           ),
           SizedBox(height: 20),
           _HelpQuestion(
@@ -147,7 +147,7 @@ class _HelpQuestion extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          child: Text(answer, style: const TextStyle(color: AppColors.muted)),
+          child: Text(answer, style: TextStyle(color: context.colors.muted)),
         ),
       ],
     ),

@@ -20,7 +20,7 @@ Future<bool> showProductPicker(
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       builder: (_) => _ProductPicker(
         meal: meal,
         date: date,
@@ -296,9 +296,9 @@ class _ProductPickerState extends State<_ProductPicker> {
                     ),
                     if (loading) const LinearProgressIndicator(),
                     if (searchFailed) ...[
-                      const Text(
+                      Text(
                         'Не удалось загрузить результаты из Open Food Facts.',
-                        style: TextStyle(color: AppColors.muted),
+                        style: TextStyle(color: context.colors.muted),
                       ),
                       Align(
                         alignment: Alignment.centerLeft,
@@ -316,7 +316,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(
                           message!,
-                          style: const TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: context.colors.muted),
                         ),
                       ),
                     if (product != null) ...[
@@ -331,7 +331,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                             const SizedBox(height: 4),
                             Text(
                               '${product.kcal.round()} ккал на 100 г',
-                              style: const TextStyle(color: AppColors.muted),
+                              style: TextStyle(color: context.colors.muted),
                             ),
                             const SizedBox(height: 8),
                             NutrientBadges(
@@ -376,9 +376,9 @@ class _ProductPickerState extends State<_ProductPicker> {
                           ),
                         ),
                       if (remote.isNotEmpty)
-                        const Text(
+                        Text(
                           'Источник: Open Food Facts',
-                          style: TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: context.colors.muted),
                         ),
                     ],
                   ],
@@ -420,7 +420,9 @@ class _ProductResult extends StatelessWidget {
         : product.barcode.isNotEmpty
         ? 'Штрихкод ${product.barcode}'
         : '';
-    final secondaryStyle = theme.bodySmall?.copyWith(color: AppColors.muted);
+    final secondaryStyle = theme.bodySmall?.copyWith(
+      color: context.colors.muted,
+    );
 
     return AppCard(
       padding: EdgeInsets.zero,
@@ -436,7 +438,7 @@ class _ProductResult extends StatelessWidget {
                 children: [
                   Expanded(child: Text(product.name, style: theme.titleMedium)),
                   const SizedBox(width: 8),
-                  const Icon(Icons.chevron_right, color: AppColors.green),
+                  Icon(Icons.chevron_right, color: context.colors.green),
                 ],
               ),
               if (detail.isNotEmpty) Text(detail, style: secondaryStyle),

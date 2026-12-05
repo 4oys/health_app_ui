@@ -126,7 +126,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   child: SizedBox(
                     height: 110,
                     width: double.infinity,
-                    child: CustomPaint(painter: _WeightChart(weights)),
+                    child: CustomPaint(
+                      painter: _WeightChart(weights, context.colors),
+                    ),
                   ),
                 ),
                 Row(
@@ -296,7 +298,8 @@ class _WeightDialogState extends State<_WeightDialog> {
 }
 
 class _WeightChart extends CustomPainter {
-  const _WeightChart(this.weights);
+  const _WeightChart(this.weights, this.colors);
+  final AppColors colors;
   final List<WeightRecord> weights;
 
   @override
@@ -305,12 +308,12 @@ class _WeightChart extends CustomPainter {
     final minimum = sorted.first - .5;
     final range = sorted.last + .5 - minimum;
     final span = weights.last.date.difference(weights.first.date).inMinutes;
-    final guide = Paint()..color = AppColors.cardOutline;
+    final guide = Paint()..color = colors.cardOutline;
     final line = Paint()
-      ..color = AppColors.green
+      ..color = colors.green
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
-    final dot = Paint()..color = AppColors.green;
+    final dot = Paint()..color = colors.green;
     for (var i = 0; i < 4; i++) {
       final y = 5 + (size.height - 10) * i / 3;
       canvas.drawLine(Offset(5, y), Offset(size.width - 5, y), guide);
@@ -336,5 +339,5 @@ class _WeightChart extends CustomPainter {
 
   @override
   bool shouldRepaint(_WeightChart oldDelegate) =>
-      oldDelegate.weights != weights;
+      oldDelegate.weights != weights || oldDelegate.colors != colors;
 }

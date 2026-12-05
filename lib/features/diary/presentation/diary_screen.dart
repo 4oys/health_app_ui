@@ -120,9 +120,9 @@ class _DiaryScreenState extends State<DiaryScreen> {
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 5),
-        const Text(
+        Text(
           'Рацион за выбранный день',
-          style: TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.colors.muted),
         ),
         const SizedBox(height: 16),
         SizedBox(
@@ -197,7 +197,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                           entries.isEmpty
                               ? 'Нет продуктов'
                               : '${kcal.round()} ккал',
-                          style: const TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: context.colors.muted),
                         ),
                       ],
                     ),
@@ -397,7 +397,7 @@ class _DayButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Material(
-        color: selected ? AppColors.green : AppColors.card,
+        color: selected ? context.colors.green : context.colors.card,
         borderRadius: BorderRadius.circular(15),
         child: InkWell(
           borderRadius: BorderRadius.circular(15),
@@ -410,14 +410,18 @@ class _DayButton extends StatelessWidget {
                 Text(
                   weekdays[date.weekday - 1],
                   style: TextStyle(
-                    color: selected ? Colors.white : AppColors.muted,
+                    color: selected
+                        ? context.colors.onGreen
+                        : context.colors.muted,
                   ),
                 ),
                 Text(
                   '${date.day}',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
-                    color: selected ? Colors.white : AppColors.ink,
+                    color: selected
+                        ? context.colors.onGreen
+                        : context.colors.ink,
                   ),
                 ),
               ],

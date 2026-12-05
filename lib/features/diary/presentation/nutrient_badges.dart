@@ -31,7 +31,7 @@ class NutrientBadges extends StatelessWidget {
       ])
         DecoratedBox(
           decoration: BoxDecoration(
-            color: nutrient.background,
+            color: nutrient.background(context),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Padding(
@@ -39,7 +39,7 @@ class NutrientBadges extends StatelessWidget {
             child: Text(
               '${nutrient.label} ${formatGrams(amount)} г',
               style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: nutrient.foreground),
+                  ?.copyWith(color: nutrient.foreground(context)),
             ),
           ),
         ),
