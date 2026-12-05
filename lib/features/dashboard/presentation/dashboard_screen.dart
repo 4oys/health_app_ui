@@ -84,15 +84,15 @@ class DashboardScreen extends StatelessWidget {
           'Привет, ${user.name}!',
           style: Theme.of(context).textTheme.headlineMedium,
         ),
-        const SizedBox(height: 5),
-        Text(
-          healthConnected
-              ? '●  Данные системы здоровья'
-              : healthSyncEnabled
-              ? '●  Синхронизация включена, данных за день нет'
-              : '●  Пример данных активности',
-          style: const TextStyle(fontSize: 11, color: AppColors.green),
-        ),
+        if (healthConnected || healthSyncEnabled) ...[
+          const SizedBox(height: 5),
+          Text(
+            healthConnected
+                ? '●  Данные системы здоровья'
+                : '●  Синхронизация включена, данных за день нет',
+            style: const TextStyle(fontSize: 11, color: AppColors.green),
+          ),
+        ],
         const SizedBox(height: 10),
         AppCard(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
