@@ -208,28 +208,39 @@ class _DiaryScreenState extends State<DiaryScreen> {
           ),
           if (isOpen) ...[
             for (final entry in entries)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(entry.product.name),
-                subtitle: Text(
-                  '${entry.grams.toStringAsFixed(entry.grams % 1 == 0 ? 0 : 1)} г · ${entry.kcal.round()} ккал\n'
-                  'Б ${entry.protein.toStringAsFixed(1)} / Ж ${entry.fat.toStringAsFixed(1)} / У ${entry.carbs.toStringAsFixed(1)} г'
-                  '${entry.foodWater == null ? '' : '\nВода в продукте: ${entry.foodWater!.toStringAsFixed(1)} г'}',
-                ),
-                onTap: () => editPortion(entry),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    IconButton(
-                      onPressed: () => editPortion(entry),
-                      icon: const Icon(Icons.edit_outlined),
-                      tooltip: 'Изменить порцию: ${entry.product.name}',
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(entry.product.name),
+                      subtitle: Text(
+                        '${_formatGrams(entry.grams)} г · ${entry.kcal.round()} ккал',
+                      ),
+                      onTap: () => editPortion(entry),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            onPressed: () => editPortion(entry),
+                            icon: const Icon(Icons.edit_outlined),
+                            tooltip: 'Изменить порцию: ${entry.product.name}',
+                          ),
+                          IconButton(
+                            onPressed: () => removeProduct(entry),
+                            icon: const Icon(Icons.close),
+                            tooltip: 'Удалить продукт ${entry.product.name}',
+                          ),
+                        ],
+                      ),
                     ),
-                    IconButton(
-                      onPressed: () => removeProduct(entry),
-                      icon: const Icon(Icons.close),
-                      tooltip: 'Удалить продукт ${entry.product.name}',
-                    ),
+                    _NutrientBadges(entry: entry),
+                    if (entry.foodWater case final water?) ...[
+                      const SizedBox(height: 4),
+                      Text('Вода в продукте: ${_formatGrams(water)} г'),
+                    ],
                   ],
                 ),
               ),
@@ -256,6 +267,49 @@ class _DiaryScreenState extends State<DiaryScreen> {
       ),
     );
   }
+}
+
+String _formatGrams(double value) => value
+    .toStringAsFixed(1)
+    .replaceFirst(RegExp(r'\.0$'), '')
+    .replaceFirst('.', ',');
+
+class _NutrientBadges extends StatelessWidget {
+  const _NutrientBadges({required this.entry});
+
+  final FoodEntry entry;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 4,
+    children: [
+      for (final (label, amount, background, foreground) in [
+        (
+          'Белки',
+          entry.protein,
+          const Color(0xFFE7F0FD),
+          const Color(0xFF214F89),
+        ),
+        ('Жиры', entry.fat, const Color(0xFFFFEFE3), const Color(0xFF8A421C)),
+        ('Углеводы', entry.carbs, AppColors.mint, AppColors.green),
+      ])
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Text(
+              '$label ${_formatGrams(amount)} г',
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: foreground),
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 class _PortionDialog extends StatefulWidget {
@@ -343,12 +397,9 @@ class _PortionDialogState extends State<_PortionDialog> {
             ),
             if (preview != null) ...[
               const SizedBox(height: 12),
-              Text(
-                '${preview.kcal.round()} ккал\n'
-                'Б ${preview.protein.toStringAsFixed(1)} / '
-                'Ж ${preview.fat.toStringAsFixed(1)} / '
-                'У ${preview.carbs.toStringAsFixed(1)} г',
-              ),
+              Text('${preview.kcal.round()} ккал'),
+              const SizedBox(height: 6),
+              _NutrientBadges(entry: preview),
             ],
           ],
         ),

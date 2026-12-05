@@ -222,9 +222,9 @@ class _TemplateEditorState extends State<_TemplateEditor> {
     });
   }
 
-  void move(int index, int delta) => setState(() {
-    final meal = meals.removeAt(index);
-    meals.insert(index + delta, meal);
+  void reorderMeal(int oldIndex, int newIndex) => setState(() {
+    final meal = meals.removeAt(oldIndex);
+    meals.insert(newIndex, meal);
   });
 
   String? validateName(String? value) {
@@ -301,112 +301,160 @@ class _TemplateEditorState extends State<_TemplateEditor> {
       body: SafeArea(
         child: Form(
           key: form,
-          child: ListView(
+          child: CustomScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.all(24),
-            children: [
-              TextFormField(
-                controller: name,
-                enabled: !saving,
-                maxLength: 40,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Название шаблона',
-                ),
-                validator: validateName,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Дни недели',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final day in _allDays)
-                    FilterChip(
-                      label: Text(_dayLabels[day - 1]),
-                      selected: days.contains(day),
-                      onSelected: saving
-                          ? null
-                          : (selected) => setState(() {
-                              if (selected) {
-                                days.add(day);
-                              } else {
-                                days.remove(day);
-                              }
-                            }),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(24),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverList.list(
+                      children: [
+                        TextFormField(
+                          controller: name,
+                          enabled: !saving,
+                          maxLength: 40,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(
+                            labelText: 'Название шаблона',
+                          ),
+                          validator: validateName,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Дни недели',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            for (final day in _allDays)
+                              FilterChip(
+                                label: Text(_dayLabels[day - 1]),
+                                selected: days.contains(day),
+                                onSelected: saving
+                                    ? null
+                                    : (selected) => setState(() {
+                                        if (selected) {
+                                          days.add(day);
+                                        } else {
+                                          days.remove(day);
+                                        }
+                                      }),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'В невыбранные дни продолжит действовать назначенный ранее шаблон или стандартный.',
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Порядок приёмов пищи',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        if (meals.isNotEmpty) ...[
+                          const Text(
+                            'Потяните за полоски справа, чтобы изменить порядок. Смахните карточку влево, чтобы убрать.',
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                      ],
                     ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'В невыбранные дни продолжит действовать назначенный ранее шаблон или стандартный.',
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Порядок приёмов пищи',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              for (var i = 0; i < meals.length; i++) ...[
-                WhiteCard(
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          MealIcon(meal: meals[i]),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(meals[i])),
-                          IconButton(
-                            onPressed: saving ? null : () => putMeal(i),
-                            tooltip: 'Переименовать ${meals[i]}',
-                            icon: const Icon(Icons.edit_outlined),
+                    SliverReorderableList(
+                      itemCount: meals.length,
+                      onReorderItem: reorderMeal,
+                      itemBuilder: (context, index) {
+                        final meal = meals[index];
+                        return Padding(
+                          key: ValueKey(meal),
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Dismissible(
+                            key: ValueKey(meal),
+                            direction: saving
+                                ? DismissDirection.none
+                                : DismissDirection.endToStart,
+                            onDismissed: (_) =>
+                                setState(() => meals.remove(meal)),
+                            background: Container(
+                              alignment: AlignmentDirectional.centerEnd,
+                              padding: const EdgeInsetsDirectional.only(
+                                end: 20,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .errorContainer,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                'Убрать',
+                                style: TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onErrorContainer,
+                                ),
+                              ),
+                            ),
+                            child: ReorderableDelayedDragStartListener(
+                              index: index,
+                              enabled: !saving,
+                              child: WhiteCard(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    MealIcon(meal: meal),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: Text(meal)),
+                                    IconButton(
+                                      onPressed: saving
+                                          ? null
+                                          : () => putMeal(index),
+                                      tooltip: 'Переименовать $meal',
+                                      icon: const Icon(Icons.edit_outlined),
+                                    ),
+                                    ReorderableDragStartListener(
+                                      index: index,
+                                      enabled: !saving,
+                                      child: const Tooltip(
+                                        message: 'Перетащить приём пищи',
+                                        child: SizedBox(
+                                          width: 40,
+                                          height: 48,
+                                          child: Icon(Icons.drag_handle),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                        ],
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          IconButton(
-                            onPressed: saving || i == 0
-                                ? null
-                                : () => move(i, -1),
-                            tooltip: 'Выше',
-                            icon: const Icon(Icons.keyboard_arrow_up),
-                          ),
-                          IconButton(
-                            onPressed: saving || i == meals.length - 1
-                                ? null
-                                : () => move(i, 1),
-                            tooltip: 'Ниже',
-                            icon: const Icon(Icons.keyboard_arrow_down),
-                          ),
-                          IconButton(
-                            onPressed: saving
-                                ? null
-                                : () => setState(() => meals.removeAt(i)),
-                            tooltip: 'Убрать из шаблона',
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        );
+                      },
+                    ),
+                    SliverList.list(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: saving ? null : () => putMeal(),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Добавить приём пищи'),
+                        ),
+                        const SizedBox(height: 12),
+                        PrimaryButton(
+                          text: saving ? 'Сохранение…' : 'Сохранить шаблон',
+                          onPressed: saving ? null : save,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-              ],
-              OutlinedButton.icon(
-                onPressed: saving ? null : () => putMeal(),
-                icon: const Icon(Icons.add),
-                label: const Text('Добавить приём пищи'),
-              ),
-              const SizedBox(height: 12),
-              PrimaryButton(
-                text: saving ? 'Сохранение…' : 'Сохранить шаблон',
-                onPressed: saving ? null : save,
               ),
             ],
           ),
