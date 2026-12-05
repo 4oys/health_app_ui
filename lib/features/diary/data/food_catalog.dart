@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import '../../health/domain/models.dart';
 
 class FoodCatalog {
+  static const _productFields = 'code,product_name,product_name_ru,nutriments';
+
   final _client = http.Client();
 
   void close() => _client.close();
@@ -20,7 +22,7 @@ class FoodCatalog {
             'User-Agent': 'ANVIA/1.0 (https://github.com/4oys/health_app_ui)',
           },
         )
-        .timeout(const Duration(seconds: 8));
+        .timeout(const Duration(seconds: 15));
     if (allowMissing && response.statusCode == 404) return {};
     if (response.statusCode != 200) {
       throw const FormatException('Каталог недоступен');
@@ -34,9 +36,13 @@ class FoodCatalog {
         'q': query,
         'page_size': '12',
         'langs': 'ru,en',
+        'fields': _productFields,
       }),
     );
-    final hits = data['hits'] as List;
+    final hits = data['hits'];
+    if (hits is! List || data['timed_out'] == true && hits.isEmpty) {
+      throw const FormatException('Каталог недоступен');
+    }
     final products = <String, Product>{};
     for (final hit in hits.whereType<Map<String, dynamic>>()) {
       final product = parseProduct(hit);
@@ -48,7 +54,7 @@ class FoodCatalog {
   Future<Product?> barcode(String code) async {
     final data = await _get(
       Uri.https('world.openfoodfacts.org', '/api/v2/product/$code.json', {
-        'fields': 'code,product_name,product_name_ru,nutriments',
+        'fields': _productFields,
       }),
       allowMissing: true,
     );

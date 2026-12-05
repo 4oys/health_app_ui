@@ -53,6 +53,7 @@ class _ProductPickerState extends State<_ProductPicker> {
   Timer? debounce;
   int request = 0;
   bool loading = false;
+  bool searchFailed = false;
   bool saving = false;
   String? message;
   List<Product> remote = [];
@@ -75,6 +76,7 @@ class _ProductPickerState extends State<_ProductPicker> {
       selected = null;
       remote = [];
       message = null;
+      searchFailed = false;
       loading = query.length >= 2;
     });
     if (query.length < 2) return;
@@ -90,8 +92,7 @@ class _ProductPickerState extends State<_ProductPicker> {
         if (!mounted || current != request) return;
         setState(() {
           loading = false;
-          message =
-              'Каталог недоступен. Проверьте подключение и повторите поиск.';
+          searchFailed = true;
         });
       }
     });
@@ -103,6 +104,7 @@ class _ProductPickerState extends State<_ProductPicker> {
     FocusScope.of(context).unfocus();
     setState(() {
       selected = product;
+      searchFailed = false;
       loading = false;
       message = null;
       grams.text = '100';
@@ -118,6 +120,7 @@ class _ProductPickerState extends State<_ProductPicker> {
     final current = ++request;
     setState(() {
       selected = null;
+      searchFailed = false;
       loading = true;
       remote = [];
       message = null;
@@ -288,6 +291,22 @@ class _ProductPickerState extends State<_ProductPicker> {
                       ),
                     ),
                     if (loading) const LinearProgressIndicator(),
+                    if (searchFailed) ...[
+                      const Text(
+                        'Не удалось загрузить результаты из Open Food Facts.',
+                        style: TextStyle(color: AppColors.muted),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: saving
+                              ? null
+                              : () => searchChanged(search.text),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Повторить поиск'),
+                        ),
+                      ),
+                    ],
                     if (message != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -334,7 +353,10 @@ class _ProductPickerState extends State<_ProductPicker> {
                         label: const Text('Добавить в список'),
                       ),
                     ] else ...[
-                      if (matches.isEmpty && !loading && message == null)
+                      if (matches.isEmpty &&
+                          !loading &&
+                          !searchFailed &&
+                          message == null)
                         const Text('Продукты с полными КБЖУ не найдены.'),
                       for (final item in matches)
                         ListTile(
