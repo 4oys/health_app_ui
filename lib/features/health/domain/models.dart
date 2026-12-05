@@ -66,6 +66,7 @@ class Product {
     required this.fat,
     required this.carbs,
     this.barcode = '',
+    this.brand = '',
     this.waterPer100g,
   });
   final int id;
@@ -75,6 +76,7 @@ class Product {
   final double fat;
   final double carbs;
   final String barcode;
+  final String brand;
   final double? waterPer100g;
 }
 

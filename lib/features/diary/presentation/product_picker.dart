@@ -194,10 +194,6 @@ class _ProductPickerState extends State<_ProductPicker> {
     }
   }
 
-  String nutrition(Product product) =>
-      '${product.kcal.round()} ккал · Б ${product.protein.toStringAsFixed(1)} / '
-      'Ж ${product.fat.toStringAsFixed(1)} / У ${product.carbs.toStringAsFixed(1)} г на 100 г';
-
   @override
   Widget build(BuildContext context) {
     final query = search.text.trim().toLowerCase();
@@ -379,11 +375,12 @@ class _ProductPickerState extends State<_ProductPicker> {
                           message == null)
                         const Text('Продукты с полными КБЖУ не найдены.'),
                       for (final item in matches)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(item.name),
-                          subtitle: Text(nutrition(item)),
-                          onTap: saving ? null : () => select(item),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _ProductResult(
+                            product: item,
+                            onTap: saving ? null : () => select(item),
+                          ),
                         ),
                       if (remote.isNotEmpty)
                         const Text(
@@ -407,6 +404,59 @@ class _ProductPickerState extends State<_ProductPicker> {
                         : save,
                   ),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductResult extends StatelessWidget {
+  const _ProductResult({required this.product, required this.onTap});
+
+  final Product product;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final detail = product.brand.isNotEmpty
+        ? product.brand
+        : product.barcode.isNotEmpty
+        ? 'Штрихкод ${product.barcode}'
+        : '';
+    final secondaryStyle = theme.bodySmall?.copyWith(color: AppColors.muted);
+
+    return WhiteCard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(product.name, style: theme.titleMedium)),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.chevron_right, color: AppColors.green),
+                ],
+              ),
+              if (detail.isNotEmpty) Text(detail, style: secondaryStyle),
+              const SizedBox(height: 4),
+              Text(
+                '${product.kcal.round()} ккал на 100 г',
+                style: secondaryStyle,
+              ),
+              const SizedBox(height: 8),
+              NutrientBadges(
+                protein: product.protein,
+                fat: product.fat,
+                carbs: product.carbs,
               ),
             ],
           ),

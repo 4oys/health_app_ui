@@ -5,7 +5,8 @@ import 'package:http/http.dart' as http;
 import '../../health/domain/models.dart';
 
 class FoodCatalog {
-  static const _productFields = 'code,product_name,product_name_ru,nutriments';
+  static const _productFields =
+      'code,product_name,product_name_ru,brands,nutriments';
 
   final _client = http.Client();
 
@@ -76,6 +77,19 @@ class FoodCatalog {
         .whereType<String>()
         .map((s) => s.trim())
         .firstWhere((s) => s.isNotEmpty, orElse: () => '');
+    final rawBrands = data['brands'];
+    final brand = switch (rawBrands) {
+      String value => value.trim(),
+      List values =>
+        values
+            .whereType<String>()
+            .map(
+              (value) => value.replaceFirst(RegExp(r'^[a-z]{2}:'), '').trim(),
+            )
+            .where((value) => value.isNotEmpty)
+            .join(', '),
+      _ => '',
+    };
     final kj = nutrient('energy-kj_100g') ?? nutrient('energy_100g');
     final energy =
         nutrient('energy-kcal_100g') ?? (kj == null ? null : kj / 4.184);
@@ -99,6 +113,7 @@ class FoodCatalog {
       fat: fat,
       carbs: carbs,
       barcode: code,
+      brand: brand,
       waterPer100g: water != null && water <= 100 ? water : null,
     );
   }
