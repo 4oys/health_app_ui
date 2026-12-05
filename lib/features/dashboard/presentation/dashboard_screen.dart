@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
 import '../../health/domain/calculations.dart';
+import '../../health/data/device_services.dart';
 import '../../health/domain/models.dart';
 import 'water_tracker.dart';
 
@@ -25,7 +26,7 @@ class DashboardScreen extends StatelessWidget {
   });
   final UserProfile user;
   final List<FoodEntry> entries;
-  final ActivityRecord activity;
+  final DailyDeviceHealth activity;
   final bool healthConnected;
   final bool healthSyncEnabled;
   final DateTime date;
@@ -39,12 +40,11 @@ class DashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kcal = entries.fold<double>(0, (sum, e) => sum + e.kcal).round();
+    final targets = HealthCalculations.nutritionTargets(user);
     final remaining = HealthCalculations.remainingCalories(
-      user.calorieTarget,
+      targets.calories,
       entries,
-      burnedCalories: activity.burnedCalories,
     );
-    final macroScale = user.calorieTarget / 2200;
     final weekday = [
       'ПОНЕДЕЛЬНИК',
       'ВТОРНИК',
@@ -84,10 +84,12 @@ class DashboardScreen extends StatelessWidget {
           'Привет, ${user.name}!',
           style: Theme.of(context).textTheme.headlineMedium,
         ),
-        if (healthConnected || healthSyncEnabled) ...[
+        if (healthConnected || healthSyncEnabled || activity.readFailed) ...[
           const SizedBox(height: 5),
           Text(
-            healthConnected
+            activity.readFailed
+                ? '●  Часть данных здоровья недоступна'
+                : healthConnected
                 ? '●  Данные системы здоровья'
                 : '●  Синхронизация включена, данных за день нет',
             style: const TextStyle(fontSize: 11, color: AppColors.green),
@@ -106,7 +108,7 @@ class DashboardScreen extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
-                  _Badge('Норма ${user.calorieTarget} ккал'),
+                  _Badge('Норма ${targets.calories} ккал'),
                 ],
               ),
               const SizedBox(height: 12),
@@ -119,7 +121,7 @@ class DashboardScreen extends StatelessWidget {
                     painter: _EnergyArcPainter(
                       progress: HealthCalculations.progress(
                         kcal,
-                        user.calorieTarget + activity.burnedCalories,
+                        targets.calories,
                       ),
                     ),
                     child: Align(
@@ -163,8 +165,8 @@ class DashboardScreen extends StatelessWidget {
                   Container(height: 28, width: 1, color: AppColors.cardOutline),
                   Expanded(
                     child: _EnergyValue(
-                      value: '${activity.burnedCalories}',
-                      label: 'Сожжено',
+                      value: activity.burnedCalories?.toString() ?? '—',
+                      label: 'Активные ккал',
                     ),
                   ),
                 ],
@@ -175,19 +177,19 @@ class DashboardScreen extends StatelessWidget {
               _Macro(
                 NutrientStyle.protein,
                 HealthCalculations.totalProtein(entries),
-                140 * macroScale,
+                targets.protein,
               ),
               const SizedBox(height: 8),
               _Macro(
                 NutrientStyle.fat,
                 HealthCalculations.totalFat(entries),
-                70 * macroScale,
+                targets.fat,
               ),
               const SizedBox(height: 8),
               _Macro(
                 NutrientStyle.carbs,
                 HealthCalculations.totalCarbs(entries),
-                260 * macroScale,
+                targets.carbs,
               ),
             ],
           ),
@@ -202,14 +204,12 @@ class DashboardScreen extends StatelessWidget {
                   child: _ActivityMetric(
                     icon: Icons.favorite_border,
                     label: 'Пульс',
-                    value: activity.heartRate == 0
-                        ? '— уд/мин'
+                    value: activity.heartRate == null
+                        ? 'Нет данных'
                         : '${activity.heartRate} уд/мин',
-                    detail: healthConnected
-                        ? 'Последнее измерение'
-                        : healthSyncEnabled
-                        ? 'Данных пока нет'
-                        : 'В покое: 64 уд/мин',
+                    detail: activity.heartRate == null
+                        ? null
+                        : 'Последнее измерение',
                   ),
                 ),
                 const VerticalDivider(width: 20, color: AppColors.cardOutline),
@@ -217,12 +217,13 @@ class DashboardScreen extends StatelessWidget {
                   child: _ActivityMetric(
                     icon: Icons.directions_walk_outlined,
                     label: 'Шаги',
-                    value: '${activity.steps} шагов',
+                    value: activity.steps == null
+                        ? 'Нет данных'
+                        : '${activity.steps} шагов',
                     detail: 'Цель: 10 000 шагов',
-                    progress: HealthCalculations.progress(
-                      activity.steps,
-                      10000,
-                    ),
+                    progress: activity.steps == null
+                        ? null
+                        : HealthCalculations.progress(activity.steps!, 10000),
                   ),
                 ),
               ],
@@ -255,7 +256,7 @@ class _ActivityMetric extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
-  final String detail;
+  final String? detail;
   final double? progress;
 
   @override
@@ -282,8 +283,13 @@ class _ActivityMetric extends StatelessWidget {
             backgroundColor: AppColors.pale,
           ),
         ],
-        const SizedBox(height: 3),
-        Text(detail, style: text.bodySmall?.copyWith(color: AppColors.muted)),
+        if (detail != null) ...[
+          const SizedBox(height: 3),
+          Text(
+            detail!,
+            style: text.bodySmall?.copyWith(color: AppColors.muted),
+          ),
+        ],
       ],
     );
   }
@@ -375,7 +381,7 @@ class _Macro extends StatelessWidget {
   const _Macro(this.nutrient, this.value, this.target);
   final NutrientStyle nutrient;
   final double value;
-  final double target;
+  final int target;
   @override
   Widget build(BuildContext context) => Row(
     children: [
@@ -404,7 +410,7 @@ class _Macro extends StatelessWidget {
       Expanded(
         flex: 3,
         child: Text(
-          '${value.round()} / ${target.round()} г',
+          '${value.round()} / $target г',
           textAlign: TextAlign.end,
           style: Theme.of(context).textTheme.labelSmall
               ?.copyWith(color: nutrient.foreground),

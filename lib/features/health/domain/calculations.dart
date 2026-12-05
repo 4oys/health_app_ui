@@ -1,6 +1,51 @@
 import 'models.dart';
 
+typedef NutritionTargets = ({
+  int calories,
+  int protein,
+  int fat,
+  int carbs,
+  double restingEnergy,
+  double activityFactor,
+  int adjustment,
+});
+
 class HealthCalculations {
+  static NutritionTargets nutritionTargets(UserProfile user) {
+    final restingEnergy =
+        10 * user.weightKg +
+        6.25 * user.heightCm -
+        5 * user.age +
+        (user.sex == 'Женский' ? -161 : 5);
+    final activityFactor = switch (user.activityLevel) {
+      'Минимальная' || 'Минимальный' => 1.2,
+      'Лёгкая' || 'Лёгкий' => 1.375,
+      'Высокая' || 'Высокий' => 1.725,
+      'Очень высокая' || 'Очень высокий' => 1.9,
+      _ => 1.55,
+    };
+    final int adjustment = switch (user.goal) {
+      Goal.lose => -300,
+      Goal.gain => 200,
+      Goal.maintain => 0,
+    };
+    final estimate = restingEnergy * activityFactor + adjustment;
+    final calories = estimate > 0 && user.age >= 18
+        ? estimate.round()
+        : user.calorieTarget;
+    final proteinShare = user.goal == Goal.lose ? .25 : .20;
+    final carbShare = user.goal == Goal.lose ? .45 : .50;
+    return (
+      calories: calories,
+      protein: (calories * proteinShare / 4).round(),
+      fat: (calories * .30 / 9).round(),
+      carbs: (calories * carbShare / 4).round(),
+      restingEnergy: restingEnergy,
+      activityFactor: activityFactor,
+      adjustment: adjustment,
+    );
+  }
+
   static double bmi(double weightKg, double heightCm) =>
       heightCm <= 0 ? 0 : weightKg / (heightCm / 100 * heightCm / 100);
   static String bmiStatus(double value) => value < 18.5

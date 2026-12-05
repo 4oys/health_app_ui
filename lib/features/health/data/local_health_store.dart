@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:sqflite/sqflite.dart';
 
 import '../domain/models.dart';
+import '../domain/calculations.dart';
 
 typedef WaterIntake = ({int volumeMl, int? lastAddedMl});
 
@@ -18,7 +19,7 @@ class LocalHealthStore {
     return LocalHealthStore(
       await openDatabase(
         '${await getDatabasesPath()}/anvia_local.db',
-        version: 5,
+        version: 6,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
@@ -31,6 +32,7 @@ class LocalHealthStore {
           }
           if (from < 4) await _createWaterSettings(db);
           if (from < 5) await _createWaterAdditions(db);
+          if (from < 6) await _createWeightHistory(db);
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -64,10 +66,24 @@ class LocalHealthStore {
           await _createTemplates(db);
           await _createWaterSettings(db);
           await _createWaterAdditions(db);
+          await _createWeightHistory(db);
         },
       ),
     );
   }
+
+  static Future<void> _createWeightHistory(Database db) => db.execute(
+    'CREATE TABLE weight_history (day TEXT PRIMARY KEY, '
+    'kg REAL NOT NULL CHECK (kg > 0))',
+  );
+
+  Future<List<WeightRecord>> loadWeights() async => [
+    for (final row in await database.query('weight_history', orderBy: 'day'))
+      WeightRecord(
+        DateTime.parse(row['day'] as String),
+        (row['kg'] as num).toDouble(),
+      ),
+  ];
 
   static Future<void> _createWaterAdditions(Database db) async {
     await db.execute(
@@ -192,21 +208,29 @@ class LocalHealthStore {
     );
   }
 
-  Future<void> saveProfile(UserProfile profile) async {
-    await database.insert('profile', {
-      'id': 1,
-      'name': profile.name,
-      'email': profile.email,
-      'age': profile.age,
-      'sex': profile.sex,
-      'height': profile.heightCm,
-      'weight': profile.weightKg,
-      'target': profile.targetKg,
-      'goal': profile.goal.name,
-      'calories': profile.calorieTarget,
-      'activity': profile.activityLevel,
-      'active': 1,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  Future<void> saveProfile(UserProfile profile, {DateTime? weightDate}) async {
+    await database.transaction((txn) async {
+      await txn.insert('profile', {
+        'id': 1,
+        'name': profile.name,
+        'email': profile.email,
+        'age': profile.age,
+        'sex': profile.sex,
+        'height': profile.heightCm,
+        'weight': profile.weightKg,
+        'target': profile.targetKg,
+        'goal': profile.goal.name,
+        'calories': HealthCalculations.nutritionTargets(profile).calories,
+        'activity': profile.activityLevel,
+        'active': 1,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      if (weightDate != null) {
+        await txn.insert('weight_history', {
+          'day': dayKey(weightDate),
+          'kg': profile.weightKg,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
   }
 
   Future<void> signOut() async {

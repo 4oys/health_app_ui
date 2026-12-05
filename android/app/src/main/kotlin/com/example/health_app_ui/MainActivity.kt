@@ -1,5 +1,99 @@
 package com.example.health_app_ui
 
+import android.os.Build
+import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private var permissionResult: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        if (Reminders.enabled(this)) Reminders.reschedule(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anvia/device").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "healthStatus" -> result.success(HealthAccess.status(this))
+                "setHealthEnabled" -> changeHealth(call.argument<Boolean>("enabled") == true, result)
+                "readHealth" -> {
+                    val start = call.argument<Number>("start")?.toLong()
+                    val end = call.argument<Number>("end")?.toLong()
+                    if (start == null || end == null || start >= end) {
+                        result.error("invalid_range", "Invalid day", null)
+                    } else if (Build.VERSION.SDK_INT >= 34) {
+                        HealthAccess.read(this, start, end, result)
+                    } else {
+                        result.success(emptyMap<String, Any>())
+                    }
+                }
+                "remindersEnabled" -> result.success(Reminders.enabled(this))
+                "setRemindersEnabled" -> changeReminders(call.argument<Boolean>("enabled") == true, result)
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun changeHealth(enabled: Boolean, result: MethodChannel.Result) {
+        if (!enabled) {
+            HealthAccess.setEnabled(this, false)
+            result.success(HealthAccess.status(this))
+            return
+        }
+        if (!HealthAccess.available(this)) {
+            result.error("unavailable", "Health Connect requires Android 14 or newer", null)
+            return
+        }
+        val missing = HealthAccess.permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            HealthAccess.setEnabled(this, true)
+            result.success(HealthAccess.status(this))
+        } else {
+            askPermissions(missing.toTypedArray(), HEALTH_REQUEST, result)
+        }
+    }
+
+    private fun changeReminders(enabled: Boolean, result: MethodChannel.Result) {
+        if (enabled && Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REMINDER_REQUEST, result)
+            return
+        }
+        Reminders.setEnabled(this, enabled && Reminders.canNotify(this))
+        result.success(Reminders.enabled(this))
+    }
+
+    private fun askPermissions(permissions: Array<String>, code: Int, result: MethodChannel.Result) {
+        if (permissionResult != null) {
+            result.error("permission_pending", "Another permission request is open", null)
+            return
+        }
+        permissionResult = result
+        requestPermissions(permissions, code)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        val pending = permissionResult ?: return
+        when (code) {
+            HEALTH_REQUEST -> {
+                permissionResult = null
+                HealthAccess.setEnabled(this, HealthAccess.permissions.any {
+                    checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+                })
+                pending.success(HealthAccess.status(this))
+            }
+            REMINDER_REQUEST -> {
+                permissionResult = null
+                Reminders.setEnabled(this, Reminders.canNotify(this))
+                pending.success(Reminders.enabled(this))
+            }
+        }
+    }
+
+    private companion object {
+        const val HEALTH_REQUEST = 41
+        const val REMINDER_REQUEST = 42
+    }
+}

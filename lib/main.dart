@@ -8,8 +8,10 @@ import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/diary/presentation/diary_screen.dart';
 import 'features/diary/presentation/meal_template_screen.dart';
 import 'features/health/data/local_health_store.dart';
+import 'features/health/data/device_services.dart';
 import 'features/health/domain/calculations.dart';
 import 'features/health/domain/models.dart';
+import 'features/health/presentation/analytics_screen.dart';
 import 'features/help/presentation/help_screen.dart';
 
 void main() => runApp(const HealthUiApp());
@@ -639,14 +641,23 @@ class _AppShellState extends State<AppShell> {
   DateTime? _selectedDate;
   Timer? _midnightTimer;
   late final AppLifecycleListener _lifecycle;
+  List<WeightRecord> _weights = [];
+  Map<String, bool> _healthStatus = {};
+  DailyDeviceHealth _deviceHealth = const DailyDeviceHealth();
+  bool _reminders = false;
+  bool _changingDeviceSettings = false;
+  int _healthRequest = 0;
 
   DateTime get date => _selectedDate ?? _today;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _refreshToday);
+    _lifecycle = AppLifecycleListener(onResume: _resume);
     _refreshToday();
+    unawaited(_loadWeights());
+    unawaited(_refreshDeviceData());
+    unawaited(_loadReminders());
   }
 
   @override
@@ -663,16 +674,106 @@ class _AppShellState extends State<AppShell> {
       setState(() {
         _today = today;
         if (DateUtils.isSameDay(_selectedDate, today)) _selectedDate = null;
+        if (_selectedDate == null) _deviceHealth = const DailyDeviceHealth();
       });
+      unawaited(_refreshDeviceData());
     }
     final midnight = DateTime(now.year, now.month, now.day + 1);
     _midnightTimer?.cancel();
     _midnightTimer = Timer(midnight.difference(now), _refreshToday);
   }
 
-  void _selectDate(DateTime value) => setState(() {
-    _selectedDate = DateUtils.isSameDay(value, _today) ? null : value;
+  void _selectDate(DateTime value) {
+    setState(() {
+      _selectedDate = DateUtils.isSameDay(value, _today) ? null : value;
+      _deviceHealth = const DailyDeviceHealth();
+    });
+    unawaited(_refreshDeviceData());
+  }
+
+  void _resume() {
+    _refreshToday();
+    if (!_changingDeviceSettings) {
+      unawaited(_refreshDeviceData());
+      unawaited(_loadReminders());
+    }
+  }
+
+  Future<void> _loadWeights() async {
+    try {
+      final weights = await widget.store.loadWeights();
+      if (mounted) setState(() => _weights = weights);
+    } catch (error) {
+      debugPrint('Не удалось загрузить историю веса: $error');
+    }
+  }
+
+  Future<void> _refreshDeviceData({bool? enable}) async {
+    final request = ++_healthRequest;
+    final day = date;
+    try {
+      final status = await DeviceServices.healthStatus(enable: enable);
+      if (!mounted || request != _healthRequest) return;
+      final data = status['connected'] == true
+          ? await DeviceServices.readHealth(day)
+          : const DailyDeviceHealth();
+      if (!mounted || request != _healthRequest) return;
+      setState(() {
+        _healthStatus = status;
+        _deviceHealth = data;
+      });
+      if (enable == true && status['connected'] != true) {
+        _deviceMessage('Разрешите доступ к показателям в Health Connect.');
+      }
+    } catch (error) {
+      if (!mounted || request != _healthRequest) return;
+      setState(() => _deviceHealth = const DailyDeviceHealth(readFailed: true));
+      if (enable != null) {
+        _deviceMessage('Не удалось настроить Health Connect.');
+      }
+      debugPrint('Health Connect: $error');
+    }
+  }
+
+  Future<void> _loadReminders({bool? enable}) async {
+    try {
+      final enabled = await DeviceServices.remindersEnabled(enable: enable);
+      if (!mounted) return;
+      setState(() => _reminders = enabled);
+      if (enable == true && !enabled) {
+        _deviceMessage('Разрешите уведомления ANVIA в настройках устройства.');
+      }
+    } catch (error) {
+      if (mounted && enable != null) {
+        _deviceMessage('Не удалось настроить напоминания.');
+      }
+      debugPrint('Напоминания ANVIA: $error');
+    }
+  }
+
+  void _deviceMessage(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _changeDeviceSetting(Future<void> Function() change) async {
+    if (_changingDeviceSettings) return;
+    setState(() => _changingDeviceSettings = true);
+    try {
+      await change();
+    } finally {
+      if (mounted) setState(() => _changingDeviceSettings = false);
+    }
+  }
+
+  Future<bool> _recordWeight(double kg) => write(() async {
+    final updated = user.copyWith(weightKg: kg);
+    await widget.store.saveProfile(updated, weightDate: DateTime.now());
+    if (mounted) widget.onProfileChanged(updated);
+    await _loadWeights();
   });
+
+  int _waterForDay(DateTime day) =>
+      widget.water[LocalHealthStore.dayKey(day)]?.volumeMl ?? 0;
 
   List<FoodEntry> get entries => widget.entries;
   Future<void> pendingWrite = Future<void>.value();
@@ -714,8 +815,13 @@ class _AppShellState extends State<AppShell> {
     );
     if (!mounted || updated == null) return;
     await write(() async {
-      await widget.store.saveProfile(updated);
+      final changedWeight = updated.weightKg != user.weightKg;
+      await widget.store.saveProfile(
+        updated,
+        weightDate: changedWeight ? DateTime.now() : null,
+      );
       if (mounted) widget.onProfileChanged(updated);
+      if (changedWeight) await _loadWeights();
     });
   }
 
@@ -760,16 +866,6 @@ class _AppShellState extends State<AppShell> {
   }
 
   UserProfile get user => widget.user;
-  late final activity = ActivityRecord(
-    date: date,
-    steps: 7632,
-    heartRate: 72,
-    sleepMinutes: 448,
-    deepMinutes: 22,
-    remMinutes: 25,
-    lightMinutes: 53,
-  );
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -835,9 +931,11 @@ class _AppShellState extends State<AppShell> {
           entries: entries
               .where((entry) => DateUtils.isSameDay(entry.date, date))
               .toList(),
-          activity: activity,
+          activity: _deviceHealth,
+          healthConnected: _healthStatus['connected'] == true,
+          healthSyncEnabled: _healthStatus['enabled'] == true,
           date: date,
-          waterMl: widget.water[LocalHealthStore.dayKey(date)]?.volumeMl ?? 0,
+          waterMl: _waterForDay(date),
           lastWaterAdditionMl:
               widget.water[LocalHealthStore.dayKey(date)]?.lastAddedMl,
           waterGoalMl: widget.waterGoalMl,
@@ -886,12 +984,34 @@ class _AppShellState extends State<AppShell> {
             entries[index] = entries[index].withGrams(grams);
           }),
         ),
-        AnalyticsScreen(user: user),
+        AnalyticsScreen(
+          user: user,
+          weights: _weights,
+          entries: entries,
+          waterForDay: _waterForDay,
+          waterGoalMl: widget.waterGoalMl,
+          date: date,
+          sleepStages: _deviceHealth.sleepStages,
+          onRecordWeight: _recordWeight,
+        ),
         ProfileScreen(
           user: user,
           onExit: signOut,
           onEdit: editProfile,
           onTemplates: editTemplates,
+          healthConnected: _healthStatus['connected'] == true,
+          healthAvailable: _healthStatus['available'] == true,
+          healthPartial: _healthStatus['partial'] == true,
+          reminders: _reminders,
+          onHealthChanged: _changingDeviceSettings
+              ? null
+              : (value) => _changeDeviceSetting(
+                  () => _refreshDeviceData(enable: value),
+                ),
+          onRemindersChanged: _changingDeviceSettings
+              ? null
+              : (value) =>
+                    _changeDeviceSetting(() => _loadReminders(enable: value)),
         ),
       ],
     ),
@@ -932,210 +1052,40 @@ class _AppShellState extends State<AppShell> {
   );
 }
 
-class AnalyticsScreen extends StatefulWidget {
-  const AnalyticsScreen({super.key, required this.user});
-  final UserProfile user;
-  @override
-  State<AnalyticsScreen> createState() => _AnalyticsScreenState();
-}
-
-class _AnalyticsScreenState extends State<AnalyticsScreen> {
-  int period = 1;
-  @override
-  Widget build(BuildContext context) {
-    final bmi = HealthCalculations.bmi(
-      widget.user.weightKg,
-      widget.user.heightCm,
-    );
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-      children: [
-        Text(
-          'Аналитика и здоровье',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 16),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Индекс массы тела',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              Text(
-                bmi.toStringAsFixed(1),
-                style: const TextStyle(
-                  fontSize: 42,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.green,
-                ),
-              ),
-              Text(HealthCalculations.bmiStatus(bmi)),
-              const SizedBox(height: 10),
-              const LinearProgressIndicator(value: 0.48, minHeight: 8),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Динамика веса',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (var index = 0; index < 4; index++)
-                    ChoiceChip(
-                      label: Text(['1 Нед', '1 Мес', '3 Мес', 'Год'][index]),
-                      selected: period == index,
-                      onSelected: (_) => setState(() => period = index),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 150,
-                width: double.infinity,
-                child: CustomPaint(painter: WeightLinePainter()),
-              ),
-              Text(
-                'Текущий вес: ${widget.user.weightKg.toStringAsFixed(1)} кг',
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Фазы сна',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              const Row(
-                children: [
-                  Expanded(child: Text('Глубокий\n22%')),
-                  Expanded(child: Text('Быстрый\n25%')),
-                  Expanded(child: Text('Лёгкий\n53%')),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(value: 0.53, minHeight: 10),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        PrimaryButton(
-          text: 'Посмотреть сводку здоровья',
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Сводка здоровья'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'ИМТ: ${bmi.toStringAsFixed(1)} — ${HealthCalculations.bmiStatus(bmi)}',
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Текущий вес: ${widget.user.weightKg.toStringAsFixed(1)} кг',
-                  ),
-                  Text('Цель: ${widget.user.targetKg.toStringAsFixed(1)} кг'),
-                  Text('Дневная норма: ${widget.user.calorieTarget} ккал'),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Закрыть'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class WeightLinePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final guide = Paint()..color = AppColors.pale;
-    for (var row = 0; row < 4; row++) {
-      final y = size.height * row / 3;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), guide);
-    }
-    final points = [0.78, 0.68, 0.63, 0.44, 0.34];
-    final path = Path();
-    for (var index = 0; index < points.length; index++) {
-      final point = Offset(
-        size.width * index / (points.length - 1),
-        size.height * points[index],
-      );
-      if (index == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
-      canvas.drawCircle(point, 4, Paint()..color = AppColors.green);
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = AppColors.green
-        ..strokeWidth = 3
-        ..style = PaintingStyle.stroke,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     super.key,
     required this.user,
     required this.onExit,
     required this.onEdit,
     required this.onTemplates,
+    required this.healthConnected,
+    required this.healthAvailable,
+    required this.healthPartial,
+    required this.reminders,
+    required this.onHealthChanged,
+    required this.onRemindersChanged,
   });
   final VoidCallback onEdit;
   final VoidCallback onTemplates;
   final UserProfile user;
   final VoidCallback onExit;
-  @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends State<ProfileScreen> {
-  bool health = false;
-  bool notifications = true;
+  final bool healthConnected;
+  final bool healthAvailable;
+  final bool healthPartial;
+  final bool reminders;
+  final ValueChanged<bool>? onHealthChanged;
+  final ValueChanged<bool>? onRemindersChanged;
 
   @override
   Widget build(BuildContext context) {
-    final bmi = HealthCalculations.bmi(
-      widget.user.weightKg,
-      widget.user.heightCm,
-    );
-    final remaining = (widget.user.weightKg - widget.user.targetKg).abs();
+    final targets = HealthCalculations.nutritionTargets(user);
+    final bmi = HealthCalculations.bmi(user.weightKg, user.heightCm);
+    final remaining = (user.weightKg - user.targetKg).abs();
     final targetNote = remaining < 0.05
         ? 'Цель достигнута'
         : 'Осталось ${remaining.toStringAsFixed(1)} кг';
-    final activityDescription = switch (_activityKey(
-      widget.user.activityLevel,
-    )) {
+    final activityDescription = switch (_activityKey(user.activityLevel)) {
       'Минимальная' => 'Почти без тренировок',
       'Лёгкая' => '1–2 тренировки в неделю',
       'Умеренная' => '3–4 тренировки в неделю',
@@ -1168,7 +1118,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.user.name,
+                          user.name,
                           style: const TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
@@ -1189,7 +1139,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 width: double.infinity,
                 height: 52,
                 child: FilledButton.icon(
-                  onPressed: widget.onEdit,
+                  onPressed: onEdit,
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Редактировать профиль'),
                   style: FilledButton.styleFrom(
@@ -1221,7 +1171,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Expanded(
               child: MetricCard(
                 'Рост',
-                '${widget.user.heightCm.toStringAsFixed(0)} см',
+                '${user.heightCm.toStringAsFixed(0)} см',
                 icon: Icons.height,
               ),
             ),
@@ -1229,7 +1179,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Expanded(
               child: MetricCard(
                 'Текущий вес',
-                '${widget.user.weightKg.toStringAsFixed(1)} кг',
+                '${user.weightKg.toStringAsFixed(1)} кг',
                 icon: Icons.monitor_weight_outlined,
               ),
             ),
@@ -1241,7 +1191,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Expanded(
               child: MetricCard(
                 'Желаемый вес',
-                '${widget.user.targetKg.toStringAsFixed(1)} кг',
+                '${user.targetKg.toStringAsFixed(1)} кг',
                 icon: Icons.flag_outlined,
                 note: targetNote,
                 noteColor: AppColors.orange,
@@ -1251,7 +1201,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Expanded(
               child: MetricCard(
                 'Активность',
-                widget.user.activityLevel,
+                user.activityLevel,
                 icon: Icons.directions_run,
                 note: activityDescription,
               ),
@@ -1268,8 +1218,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              Chip(label: Text(widget.user.goal.title)),
-              Text('${widget.user.calorieTarget} ккал в день · пример нормы'),
+              Chip(label: Text(user.goal.title)),
+              Text('${targets.calories} ккал в день'),
+              Text(
+                'Белки ${targets.protein} г · Жиры ${targets.fat} г · Углеводы ${targets.carbs} г',
+              ),
+              TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Как рассчитана цель'),
+                    content: Text(
+                      user.age < 18 || targets.restingEnergy <= 0
+                          ? 'Уточните данные профиля для персонального расчёта.'
+                          : 'Расход в покое по Миффлину — Сан Жеору: '
+                                '${targets.restingEnergy.round()} ккал.\n'
+                                'Коэффициент активности: ${targets.activityFactor}.\n'
+                                'Поправка по цели: ${targets.adjustment} ккал.\n'
+                                'Итоговая цель: ${targets.calories} ккал в день.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Закрыть'),
+                      ),
+                    ],
+                  ),
+                ),
+                child: const Text('Как рассчитана цель'),
+              ),
             ],
           ),
         ),
@@ -1279,25 +1256,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Показатели здоровья'),
-                subtitle: const Text(
-                  'Шаги, пульс и сон из приложений телефона',
+                title: const Text('Health Connect'),
+                subtitle: Text(
+                  !healthAvailable
+                      ? 'Доступно на Android 14 и новее'
+                      : healthPartial
+                      ? 'Часть показателей разрешена'
+                      : 'Шаги, пульс, фазы сна и активные калории',
                 ),
-                value: health,
-                onChanged: (value) => setState(() => health = value),
+                value: healthConnected,
+                onChanged: healthAvailable ? onHealthChanged : null,
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Уведомления'),
-                value: notifications,
-                onChanged: (value) => setState(() => notifications = value),
+                title: const Text('Напоминания'),
+                subtitle: const Text(
+                  'Вес около 08:00, вода около 11:00 и 16:00',
+                ),
+                value: reminders,
+                onChanged: DeviceServices.supportsReminders
+                    ? onRemindersChanged
+                    : null,
               ),
             ],
           ),
         ),
         const SizedBox(height: 14),
         OutlinedButton.icon(
-          onPressed: widget.onTemplates,
+          onPressed: onTemplates,
           icon: const Icon(Icons.calendar_view_week),
           label: const Text('Шаблоны приёмов пищи'),
         ),
@@ -1313,7 +1299,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
-          onPressed: widget.onExit,
+          onPressed: onExit,
           icon: const Icon(Icons.logout),
           label: const Text('Выйти из аккаунта'),
         ),
