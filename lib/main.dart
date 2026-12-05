@@ -50,11 +50,7 @@ class _HealthUiAppState extends State<HealthUiApp> {
       if (!mounted) return;
       setState(() {
         profile = saved.profile ?? const UserProfile();
-        themeMode = switch (savedTheme) {
-          'light' => ThemeMode.light,
-          'system' => ThemeMode.system,
-          _ => ThemeMode.dark,
-        };
+        themeMode = savedTheme == 'light' ? ThemeMode.light : ThemeMode.dark;
         entries
           ..clear()
           ..addAll(savedEntries);
@@ -1072,11 +1068,8 @@ class _AppShellState extends State<AppShell> {
   );
 }
 
-String _themeLabel(ThemeMode mode) => switch (mode) {
-  ThemeMode.light => 'Светлая',
-  ThemeMode.dark => 'Тёмная',
-  ThemeMode.system => 'Как на устройстве',
-};
+String _themeLabel(ThemeMode mode) =>
+    mode == ThemeMode.light ? 'Светлая' : 'Тёмная';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -1289,19 +1282,18 @@ class ProfileScreen extends StatelessWidget {
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.palette_outlined),
-                  title: const Text('Оформление'),
+                  title: const Text('Тема'),
                   subtitle: Text(_themeLabel(themeMode)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
                     final mode = await showDialog<ThemeMode>(
                       context: context,
                       builder: (context) => SimpleDialog(
-                        title: const Text('Оформление'),
+                        title: const Text('Тема'),
                         children: [
                           for (final option in [
                             ThemeMode.light,
                             ThemeMode.dark,
-                            ThemeMode.system,
                           ])
                             SimpleDialogOption(
                               onPressed: () => Navigator.pop(context, option),
