@@ -336,15 +336,15 @@ class _ProductPickerState extends State<_ProductPicker> {
                         ),
                       ),
                       const SizedBox(height: 12),
+                      const Text('Сколько граммов?'),
+                      const SizedBox(height: 6),
                       TextField(
                         controller: grams,
                         enabled: !saving,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(
-                          labelText: 'Масса порции, г',
-                        ),
+                        decoration: const InputDecoration(suffixText: 'г'),
                       ),
                       const SizedBox(height: 8),
                       FilledButton.tonalIcon(

@@ -374,6 +374,8 @@ class _PortionDialogState extends State<_PortionDialog> {
           children: [
             Text(widget.entry.product.name),
             const SizedBox(height: 12),
+            const Text('Сколько граммов?'),
+            const SizedBox(height: 6),
             TextField(
               controller: controller,
               autofocus: true,
@@ -387,7 +389,7 @@ class _PortionDialogState extends State<_PortionDialog> {
                 if (grams != null) save(grams);
               },
               decoration: InputDecoration(
-                labelText: 'Масса порции, г',
+                suffixText: 'г',
                 errorText: failed
                     ? 'Не удалось сохранить порцию'
                     : grams == null && controller.text.isNotEmpty
