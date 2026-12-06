@@ -78,39 +78,34 @@ class ProfileSettingsScreen extends StatelessWidget {
               value: healthConnected,
               onChanged: healthAvailable ? onHealthChanged : null,
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Напоминания'),
-              subtitle: const Text('Уведомления по вашему расписанию'),
-              value: reminders,
-              onChanged: DeviceServices.supportsReminders
-                  ? onRemindersChanged
-                  : null,
+            Row(
+              children: [
+                Expanded(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Напоминания'),
+                    subtitle: const Text('Расписание и итоги дня'),
+                    onTap: DeviceServices.supportsReminders
+                        ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  _RemindersMenu(enabled: reminders),
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+                Semantics(
+                  label: 'Уведомления ANVIA',
+                  child: Switch(
+                    value: reminders,
+                    onChanged: DeviceServices.supportsReminders
+                        ? onRemindersChanged
+                        : null,
+                  ),
+                ),
+              ],
             ),
-            if (DeviceServices.supportsReminders)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Расписание напоминаний'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ReminderSettingsScreen(enabled: reminders),
-                  ),
-                ),
-              ),
-            if (DeviceServices.supportsDailySummary)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Итоги дня'),
-                subtitle: const Text('Уведомление о дневных целях'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        DailySummaryScreen(notificationsEnabled: reminders),
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -146,5 +141,53 @@ class ProfileSettingsScreen extends StatelessWidget {
         label: const Text('Выйти из аккаунта'),
       ),
     ],
+  );
+}
+
+class _RemindersMenu extends StatelessWidget {
+  const _RemindersMenu({required this.enabled});
+
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Напоминания')),
+    body: ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+          child: Column(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Расписание напоминаний'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ReminderSettingsScreen(enabled: enabled),
+                  ),
+                ),
+              ),
+              if (DeviceServices.supportsDailySummary) ...[
+                const Divider(height: 1),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Итоги дня'),
+                  subtitle: const Text('Уведомление о дневных целях'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          DailySummaryScreen(notificationsEnabled: enabled),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
   );
 }
