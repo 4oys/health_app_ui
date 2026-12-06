@@ -659,6 +659,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int tab = 0;
+  final _pages = PageController();
   bool _settingsOpen = false;
   DateTime _today = DateUtils.dateOnly(DateTime.now());
   DateTime? _selectedDate;
@@ -685,6 +686,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _pages.dispose();
     _midnightTimer?.cancel();
     _lifecycle.dispose();
     super.dispose();
@@ -973,7 +975,7 @@ class _AppShellState extends State<AppShell> {
             IconButton(
               tooltip: 'Профиль',
               icon: Icon(Icons.person_outline, color: context.colors.green),
-              onPressed: () => setState(() => tab = 3),
+              onPressed: () => _pages.jumpToPage(3),
             ),
           if (!_settingsOpen && tab == 3)
             IconButton(
@@ -984,81 +986,96 @@ class _AppShellState extends State<AppShell> {
         ],
       ),
       body: IndexedStack(
-        index: _settingsOpen ? 4 : tab,
+        index: _settingsOpen ? 1 : 0,
         children: [
-          DashboardScreen(
-            user: user,
-            entries: entries
-                .where((entry) => DateUtils.isSameDay(entry.date, date))
-                .toList(),
-            activity: _deviceHealth,
-            healthConnected: _healthStatus['connected'] == true,
-            healthSyncEnabled: _healthStatus['enabled'] == true,
-            date: date,
-            waterMl: _waterForDay(date),
-            lastWaterAdditionMl:
-                widget.water[LocalHealthStore.dayKey(date)]?.lastAddedMl,
-            waterGoalMl: widget.waterGoalMl,
-            onWaterGoalChanged: (goalMl) => write(() async {
-              await widget.store.saveWaterGoal(goalMl);
-              if (mounted) widget.onWaterGoalChanged(goalMl);
-            }),
-            onAddWater: (amountMl) => changeWater(additionMl: amountMl),
-            onUndoWater: changeWater,
-          ),
-          DiaryScreen(
-            history: entries,
-            entries: entries
-                .where((entry) => DateUtils.isSameDay(entry.date, date))
-                .toList(),
-            catalog: _catalog,
-            date: date,
-            onDateSelected: _selectDate,
-            plannedMeals: widget.templates.forDate(date),
-            onAddEntries: (items) => write(() async {
-              await widget.store.addEntries(items);
-              entries.addAll(items);
-            }),
-            onDeleteMeal: (day, meal) => write(() async {
-              await widget.store.deleteMeal(day, meal);
-              entries.removeWhere(
-                (entry) =>
-                    DateUtils.isSameDay(entry.date, day) && entry.meal == meal,
-              );
-            }),
-            onDeleteEntry: (entry) => write(() async {
-              await widget.store.deleteEntry(entry);
-              entries.removeWhere(
-                (item) =>
-                    item.id == entry.id &&
-                    DateUtils.isSameDay(item.date, entry.date),
-              );
-            }),
-            onEditPortion: (entry, grams) => write(() async {
-              final index = entries.indexWhere(
-                (item) =>
-                    item.id == entry.id &&
-                    DateUtils.isSameDay(item.date, entry.date),
-              );
-              if (index < 0) throw StateError('Запись порции не найдена');
-              await widget.store.updatePortion(entry, grams);
-              entries[index] = entries[index].withGrams(grams);
-            }),
-          ),
-          AnalyticsScreen(
-            user: user,
-            weights: _weights,
-            entries: entries,
-            waterForDay: _waterForDay,
-            waterGoalMl: widget.waterGoalMl,
-            date: date,
-            sleepStages: _deviceHealth.sleepStages,
-            onRecordWeight: _recordWeight,
-          ),
-          ProfileScreen(
-            user: user,
-            onEdit: editProfile,
-            onNutritionTargetsChanged: _saveNutritionTargets,
+          PageView(
+            controller: _pages,
+            onPageChanged: (value) => setState(() => tab = value),
+            children: [
+              _KeptTab(
+                child: DashboardScreen(
+                  user: user,
+                  entries: entries
+                      .where((entry) => DateUtils.isSameDay(entry.date, date))
+                      .toList(),
+                  activity: _deviceHealth,
+                  healthConnected: _healthStatus['connected'] == true,
+                  healthSyncEnabled: _healthStatus['enabled'] == true,
+                  date: date,
+                  waterMl: _waterForDay(date),
+                  lastWaterAdditionMl:
+                      widget.water[LocalHealthStore.dayKey(date)]?.lastAddedMl,
+                  waterGoalMl: widget.waterGoalMl,
+                  onWaterGoalChanged: (goalMl) => write(() async {
+                    await widget.store.saveWaterGoal(goalMl);
+                    if (mounted) widget.onWaterGoalChanged(goalMl);
+                  }),
+                  onAddWater: (amountMl) => changeWater(additionMl: amountMl),
+                  onUndoWater: changeWater,
+                ),
+              ),
+              _KeptTab(
+                child: DiaryScreen(
+                  history: entries,
+                  entries: entries
+                      .where((entry) => DateUtils.isSameDay(entry.date, date))
+                      .toList(),
+                  catalog: _catalog,
+                  date: date,
+                  onDateSelected: _selectDate,
+                  plannedMeals: widget.templates.forDate(date),
+                  onAddEntries: (items) => write(() async {
+                    await widget.store.addEntries(items);
+                    entries.addAll(items);
+                  }),
+                  onDeleteMeal: (day, meal) => write(() async {
+                    await widget.store.deleteMeal(day, meal);
+                    entries.removeWhere(
+                      (entry) =>
+                          DateUtils.isSameDay(entry.date, day) &&
+                          entry.meal == meal,
+                    );
+                  }),
+                  onDeleteEntry: (entry) => write(() async {
+                    await widget.store.deleteEntry(entry);
+                    entries.removeWhere(
+                      (item) =>
+                          item.id == entry.id &&
+                          DateUtils.isSameDay(item.date, entry.date),
+                    );
+                  }),
+                  onEditPortion: (entry, grams) => write(() async {
+                    final index = entries.indexWhere(
+                      (item) =>
+                          item.id == entry.id &&
+                          DateUtils.isSameDay(item.date, entry.date),
+                    );
+                    if (index < 0) throw StateError('Запись порции не найдена');
+                    await widget.store.updatePortion(entry, grams);
+                    entries[index] = entries[index].withGrams(grams);
+                  }),
+                ),
+              ),
+              _KeptTab(
+                child: AnalyticsScreen(
+                  user: user,
+                  weights: _weights,
+                  entries: entries,
+                  waterForDay: _waterForDay,
+                  waterGoalMl: widget.waterGoalMl,
+                  date: date,
+                  sleepStages: _deviceHealth.sleepStages,
+                  onRecordWeight: _recordWeight,
+                ),
+              ),
+              _KeptTab(
+                child: ProfileScreen(
+                  user: user,
+                  onEdit: editProfile,
+                  onNutritionTargetsChanged: _saveNutritionTargets,
+                ),
+              ),
+            ],
           ),
           ProfileSettingsScreen(
             onExit: signOut,
@@ -1101,7 +1118,7 @@ class _AppShellState extends State<AppShell> {
                   surfaceTintColor: Colors.transparent,
                   indicatorColor: context.colors.mint,
                   selectedIndex: tab,
-                  onDestinationSelected: (value) => setState(() => tab = value),
+                  onDestinationSelected: _pages.jumpToPage,
                   destinations: const [
                     NavigationDestination(
                       icon: Icon(Icons.monitor_heart_outlined),
@@ -1125,6 +1142,27 @@ class _AppShellState extends State<AppShell> {
             ),
     ),
   );
+}
+
+class _KeptTab extends StatefulWidget {
+  const _KeptTab({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeptTab> createState() => _KeptTabState();
+}
+
+class _KeptTabState extends State<_KeptTab>
+    with AutomaticKeepAliveClientMixin<_KeptTab> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }
 
 class ProfileScreen extends StatelessWidget {
