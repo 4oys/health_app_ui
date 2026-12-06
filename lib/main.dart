@@ -12,8 +12,7 @@ import 'features/health/data/device_services.dart';
 import 'features/health/domain/calculations.dart';
 import 'features/health/domain/models.dart';
 import 'features/health/presentation/analytics_screen.dart';
-import 'features/profile/presentation/calorie_target_dialog.dart';
-import 'features/profile/presentation/macro_targets_dialog.dart';
+import 'features/profile/presentation/nutrition_targets_dialog.dart';
 import 'features/profile/presentation/profile_settings_screen.dart';
 
 void main() {
@@ -830,23 +829,17 @@ class _AppShellState extends State<AppShell> {
     return operation;
   }
 
-  Future<bool> _saveCalorieTarget(int? calories) => write(() async {
-    final updated = user.copyWith(
-      manualCalorieTarget: calories,
-      resetCalorieTarget: calories == null,
-    );
-    await widget.store.saveProfile(updated);
-    if (mounted) widget.onProfileChanged(updated);
-  });
-
-  Future<bool> _saveMacroTargets(MacroTargets? targets) => write(() async {
-    final updated = user.copyWith(
-      manualMacroTargets: targets,
-      resetMacroTargets: targets == null,
-    );
-    await widget.store.saveProfile(updated);
-    if (mounted) widget.onProfileChanged(updated);
-  });
+  Future<bool> _saveNutritionTargets(int? calories, MacroTargets? macros) =>
+      write(() async {
+        final updated = user.copyWith(
+          manualCalorieTarget: calories,
+          resetCalorieTarget: calories == null,
+          manualMacroTargets: macros,
+          resetMacroTargets: macros == null,
+        );
+        await widget.store.saveProfile(updated);
+        if (mounted) widget.onProfileChanged(updated);
+      });
 
   Future<void> editProfile() async {
     final updated = await Navigator.of(context).push<UserProfile>(
@@ -1065,8 +1058,7 @@ class _AppShellState extends State<AppShell> {
           ProfileScreen(
             user: user,
             onEdit: editProfile,
-            onCalorieTargetChanged: _saveCalorieTarget,
-            onMacroTargetsChanged: _saveMacroTargets,
+            onNutritionTargetsChanged: _saveNutritionTargets,
           ),
           ProfileSettingsScreen(
             onExit: signOut,
@@ -1140,14 +1132,12 @@ class ProfileScreen extends StatelessWidget {
     super.key,
     required this.user,
     required this.onEdit,
-    required this.onCalorieTargetChanged,
-    required this.onMacroTargetsChanged,
+    required this.onNutritionTargetsChanged,
   });
 
   final UserProfile user;
   final VoidCallback onEdit;
-  final Future<bool> Function(int?) onCalorieTargetChanged;
-  final Future<bool> Function(MacroTargets?) onMacroTargetsChanged;
+  final Future<bool> Function(int?, MacroTargets?) onNutritionTargetsChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1302,30 +1292,13 @@ class ProfileScreen extends StatelessWidget {
               TextButton.icon(
                 onPressed: () => showDialog<void>(
                   context: context,
-                  builder: (_) => CalorieTargetDialog(
-                    currentCalories: targets.calories,
-                    isManual: user.manualCalorieTarget != null,
-                    onSave: onCalorieTargetChanged,
+                  builder: (_) => NutritionTargetsDialog(
+                    user: user,
+                    onSave: onNutritionTargetsChanged,
                   ),
                 ),
                 icon: const Icon(Icons.edit_outlined),
-                label: const Text('Изменить норму калорий'),
-              ),
-              TextButton.icon(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => MacroTargetsDialog(
-                    current: (
-                      protein: targets.protein,
-                      fat: targets.fat,
-                      carbs: targets.carbs,
-                    ),
-                    isManual: user.manualMacroTargets != null,
-                    onSave: onMacroTargetsChanged,
-                  ),
-                ),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Изменить нормы БЖУ'),
+                label: const Text('Изменить КБЖУ'),
               ),
               if (user.manualCalorieTarget == null)
                 TextButton(
