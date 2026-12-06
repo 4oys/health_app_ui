@@ -124,17 +124,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   'Одно взвешивание: ${weights.single.kg.toStringAsFixed(1)} кг. Добавьте ещё одно для графика.',
                 )
               else ...[
-                Semantics(
-                  label:
-                      'График веса. С ${weights.first.kg.toStringAsFixed(1)} до ${weights.last.kg.toStringAsFixed(1)} кг',
-                  child: SizedBox(
-                    height: 110,
-                    width: double.infinity,
-                    child: CustomPaint(
-                      painter: _WeightChart(weights, context.colors),
-                    ),
-                  ),
-                ),
+                _InteractiveWeightChart(weights: weights),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -456,17 +446,112 @@ class _WeightDialogState extends State<_WeightDialog> {
   );
 }
 
-class _WeightChart extends CustomPainter {
-  const _WeightChart(this.weights, this.colors);
-  final AppColors colors;
+class _InteractiveWeightChart extends StatefulWidget {
+  const _InteractiveWeightChart({required this.weights});
+
   final List<WeightRecord> weights;
 
   @override
+  State<_InteractiveWeightChart> createState() =>
+      _InteractiveWeightChartState();
+}
+
+class _InteractiveWeightChartState extends State<_InteractiveWeightChart> {
+  DateTime? _selectedDate;
+
+  @override
+  Widget build(BuildContext context) {
+    final weights = widget.weights;
+    final selected = weights.indexWhere(
+      (record) => record.date == _selectedDate,
+    );
+    final record = selected < 0 ? null : weights[selected];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          label:
+              'График веса. С ${weights.first.kg.toStringAsFixed(1)} до ${weights.last.kg.toStringAsFixed(1)} кг',
+          child: SizedBox(
+            height: 110,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final points = _weightPoints(weights, constraints.biggest);
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (details) {
+                    var bestDistance = 28.0 * 28;
+                    int? closest;
+                    for (final (index, point) in points.indexed) {
+                      final distance =
+                          (point - details.localPosition).distanceSquared;
+                      if (distance < bestDistance) {
+                        bestDistance = distance;
+                        closest = index;
+                      }
+                    }
+                    if (closest case final index?) {
+                      setState(() => _selectedDate = weights[index].date);
+                    }
+                  },
+                  child: CustomPaint(
+                    painter: _WeightChart(points, selected, context.colors),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        if (record != null)
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 8),
+              child: Text(
+                '${MaterialLocalizations.of(context).formatCompactDate(record.date)} · '
+                '${record.kg.toStringAsFixed(1).replaceFirst('.', ',')} кг',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: context.colors.green),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+const _chartPadding = 8.0;
+
+List<Offset> _weightPoints(List<WeightRecord> weights, Size size) {
+  final sorted = weights.map((record) => record.kg).toList()..sort();
+  final minimum = sorted.first - .5;
+  final range = sorted.last + .5 - minimum;
+  final span = weights.last.date.difference(weights.first.date).inMinutes;
+  return [
+    for (final record in weights)
+      Offset(
+        _chartPadding +
+            (size.width - 2 * _chartPadding) *
+                record.date.difference(weights.first.date).inMinutes /
+                span,
+        size.height -
+            _chartPadding -
+            (size.height - 2 * _chartPadding) * (record.kg - minimum) / range,
+      ),
+  ];
+}
+
+class _WeightChart extends CustomPainter {
+  const _WeightChart(this.points, this.selected, this.colors);
+
+  final List<Offset> points;
+  final int selected;
+  final AppColors colors;
+
+  @override
   void paint(Canvas canvas, Size size) {
-    final sorted = weights.map((record) => record.kg).toList()..sort();
-    final minimum = sorted.first - .5;
-    final range = sorted.last + .5 - minimum;
-    final span = weights.last.date.difference(weights.first.date).inMinutes;
     final guide = Paint()..color = colors.cardOutline;
     final line = Paint()
       ..color = colors.green
@@ -474,29 +559,30 @@ class _WeightChart extends CustomPainter {
       ..style = PaintingStyle.stroke;
     final dot = Paint()..color = colors.green;
     for (var i = 0; i < 4; i++) {
-      final y = 5 + (size.height - 10) * i / 3;
-      canvas.drawLine(Offset(5, y), Offset(size.width - 5, y), guide);
+      final y = _chartPadding + (size.height - 2 * _chartPadding) * i / 3;
+      canvas.drawLine(
+        Offset(_chartPadding, y),
+        Offset(size.width - _chartPadding, y),
+        guide,
+      );
     }
-    final path = Path();
-    for (final (index, record) in weights.indexed) {
-      final x =
-          5 +
-          (size.width - 10) *
-              record.date.difference(weights.first.date).inMinutes /
-              span;
-      final y =
-          size.height - 5 - (size.height - 10) * (record.kg - minimum) / range;
-      if (index == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-      canvas.drawCircle(Offset(x, y), 3, dot);
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx, point.dy);
     }
     canvas.drawPath(path, line);
+    for (final (index, point) in points.indexed) {
+      if (index == selected) {
+        canvas.drawCircle(point, 7, Paint()..color = colors.field);
+        canvas.drawCircle(point, 7, line);
+      }
+      canvas.drawCircle(point, index == selected ? 4 : 3, dot);
+    }
   }
 
   @override
   bool shouldRepaint(_WeightChart oldDelegate) =>
-      oldDelegate.weights != weights || oldDelegate.colors != colors;
+      oldDelegate.points != points ||
+      oldDelegate.selected != selected ||
+      oldDelegate.colors != colors;
 }
