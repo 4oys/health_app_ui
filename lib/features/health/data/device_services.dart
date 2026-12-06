@@ -60,7 +60,9 @@ class DeviceServices {
     return [
       for (final entry in entries ?? const <Map>[])
         ReminderSchedule(
-          water: entry['type'] == 'water',
+          title:
+              entry['title'] as String? ??
+              (entry['type'] == 'water' ? 'Пить воду' : 'Записать вес'),
           hour: entry['hour'] as int,
           minute: entry['minute'] as int,
           days: (entry['days'] as List).cast<int>().toSet(),
@@ -73,7 +75,7 @@ class DeviceServices {
         'entries': [
           for (final entry in entries)
             {
-              'type': entry.water ? 'water' : 'weight',
+              'title': entry.title,
               'hour': entry.hour,
               'minute': entry.minute,
               'days': entry.days.toList()..sort(),
@@ -109,7 +111,7 @@ class DailyDeviceHealth {
 
 class ReminderSchedule {
   const ReminderSchedule({
-    required this.water,
+    required this.title,
     required this.hour,
     required this.minute,
     required this.days,
@@ -118,7 +120,7 @@ class ReminderSchedule {
   static const allDays = {1, 2, 3, 4, 5, 6, 7};
   static const maxEntries = 8;
 
-  final bool water;
+  final String title;
   final int hour;
   final int minute;
   final Set<int> days;

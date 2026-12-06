@@ -8,9 +8,9 @@ import UserNotifications
   private let scheduleKey = "anvia.reminders.schedule"
   private let maxReminders = 8
   private let defaultSchedule: [[String: Any]] = [
-    ["type": "water", "hour": 11, "minute": 0, "days": Array(1...7)],
-    ["type": "water", "hour": 16, "minute": 0, "days": Array(1...7)],
-    ["type": "weight", "hour": 8, "minute": 0, "days": Array(1...7)]
+    ["title": "Пить воду", "hour": 11, "minute": 0, "days": Array(1...7)],
+    ["title": "Пить воду", "hour": 16, "minute": 0, "days": Array(1...7)],
+    ["title": "Записать вес", "hour": 8, "minute": 0, "days": Array(1...7)]
   ]
 
   private var reminderSchedule: [[String: Any]] {
@@ -95,7 +95,8 @@ import UserNotifications
 
   private func saveReminderSchedule(_ entries: [[String: Any]]?, result: @escaping FlutterResult) {
     guard let entries, entries.count <= maxReminders, entries.allSatisfy({ entry in
-      guard let type = entry["type"] as? String, ["water", "weight"].contains(type),
+      guard let title = entry["title"] as? String,
+            !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             let hour = entry["hour"] as? Int, (0...23).contains(hour),
             let minute = entry["minute"] as? Int, (0...59).contains(minute),
             let days = entry["days"] as? [Int], !days.isEmpty,
@@ -147,9 +148,7 @@ import UserNotifications
             let days = entry["days"] as? [Int] else { return [] }
       let water = entry["type"] as? String == "water"
       let content = UNMutableNotificationContent()
-      content.title = water ? "Вода за день" : "Запись веса"
-      content.body = water ? "Запишите выпитую воду в ANVIA."
-        : "Если сегодня взвешивались, сохраните результат в ANVIA."
+      content.title = entry["title"] as? String ?? (water ? "Пить воду" : "Записать вес")
       content.sound = .default
 
       return Set(days).map { day in

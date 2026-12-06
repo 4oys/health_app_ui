@@ -80,7 +80,7 @@ class ProfileSettingsScreen extends StatelessWidget {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Напоминания'),
-              subtitle: const Text('Уведомления о воде и весе'),
+              subtitle: const Text('Уведомления по вашему расписанию'),
               value: reminders,
               onChanged: DeviceServices.supportsReminders
                   ? onRemindersChanged

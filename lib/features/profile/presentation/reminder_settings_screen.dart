@@ -100,12 +100,8 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
                 child: AppCard(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: ListTile(
-                    leading: Icon(
-                      entry.water
-                          ? Icons.water_drop_outlined
-                          : Icons.monitor_weight_outlined,
-                    ),
-                    title: Text(entry.water ? 'Пить воду' : 'Записать вес'),
+                    leading: const Icon(Icons.notifications_none),
+                    title: Text(entry.title),
                     subtitle: Text(
                       '${_formatTime(context, entry)} · '
                       '${entry.days.length == 7 ? 'Каждый день' : [for (final (index, day) in _weekdays.indexed)
@@ -152,16 +148,28 @@ class _ReminderEditor extends StatefulWidget {
 }
 
 class _ReminderEditorState extends State<_ReminderEditor> {
-  late bool _water = widget.entry?.water ?? true;
+  late final _title = TextEditingController(text: widget.entry?.title);
   late TimeOfDay _time = widget.entry == null
       ? const TimeOfDay(hour: 11, minute: 0)
       : TimeOfDay(hour: widget.entry!.hour, minute: widget.entry!.minute);
   late final _days = {...widget.entry?.days ?? ReminderSchedule.allDays};
 
   @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => SafeArea(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -172,14 +180,15 @@ class _ReminderEditorState extends State<_ReminderEditor> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 16),
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: true, label: Text('Вода')),
-              ButtonSegment(value: false, label: Text('Вес')),
-            ],
-            selected: {_water},
-            onSelectionChanged: (value) =>
-                setState(() => _water = value.single),
+          TextField(
+            controller: _title,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            maxLength: 80,
+            decoration: const InputDecoration(
+              labelText: 'Название напоминания',
+            ),
+            onChanged: (_) => setState(() {}),
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -215,12 +224,12 @@ class _ReminderEditorState extends State<_ReminderEditor> {
           ),
           const SizedBox(height: 12),
           FilledButton(
-            onPressed: _days.isEmpty
+            onPressed: _days.isEmpty || _title.text.trim().isEmpty
                 ? null
                 : () => Navigator.pop(
                     context,
                     ReminderSchedule(
-                      water: _water,
+                      title: _title.text.trim(),
                       hour: _time.hour,
                       minute: _time.minute,
                       days: _days,

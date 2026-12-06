@@ -32,7 +32,8 @@ internal object Reminders {
             val entry = entries.getJSONObject(index)
             val days = entry.getJSONArray("days")
             mapOf(
-                "type" to entry.getString("type"),
+                "title" to if (entry.has("title")) entry.getString("title")
+                    else if (entry.optString("type") == "water") "Пить воду" else "Записать вес",
                 "hour" to entry.getInt("hour"),
                 "minute" to entry.getInt("minute"),
                 "days" to (0 until days.length()).map { days.getInt(it) },
@@ -42,7 +43,7 @@ internal object Reminders {
 
     fun saveSchedule(context: Context, entries: List<Map<String, Any>>?): Boolean {
         if (entries == null || entries.size > MAX_REMINDERS || entries.any {
-            it["type"] !in listOf("water", "weight") ||
+            (it["title"] as? String)?.isNotBlank() != true ||
                 (it["hour"] as? Int) !in 0..23 || (it["minute"] as? Int) !in 0..59 ||
                 (it["days"] as? List<*>)?.let { days ->
                     days.isNotEmpty() && days.all { day -> (day as? Int) in 1..7 }
@@ -116,7 +117,8 @@ internal object Reminders {
     fun deliver(context: Context, id: Int) {
         if (!enabled(context)) return
         val reminder = schedule(context).getOrNull(id - 1) ?: return
-        val water = reminder["type"] == "water"
+        val title = reminder["title"] as? String
+            ?: if (reminder["type"] == "water") "Пить воду" else "Записать вес"
         val openApp = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -125,11 +127,7 @@ internal object Reminders {
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL)
             else Notification.Builder(context)
-        val notification = builder.setContentTitle(if (water) "Вода за день" else "Запись веса")
-            .setContentText(
-                if (water) "Запишите выпитую воду в ANVIA."
-                else "Если сегодня взвешивались, сохраните результат в ANVIA."
-            )
+        val notification = builder.setContentTitle(title)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentIntent(openApp)
             .setAutoCancel(true)
