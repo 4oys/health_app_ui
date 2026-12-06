@@ -24,7 +24,7 @@ class AnalyticsScreen extends StatefulWidget {
   final int waterGoalMl;
   final DateTime date;
   final Map<String, int> sleepStages;
-  final Future<bool> Function(double) onRecordWeight;
+  final Future<bool> Function(WeightRecord) onRecordWeight;
 
   @override
   State<AnalyticsScreen> createState() => _AnalyticsScreenState();
@@ -34,12 +34,12 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   int period = 1;
 
   Future<void> _recordWeight() async {
-    final kg = await showDialog<double>(
+    final record = await showDialog<WeightRecord>(
       context: context,
       builder: (_) => _WeightDialog(weight: widget.user.weightKg),
     );
-    if (!mounted || kg == null) return;
-    if (await widget.onRecordWeight(kg) && mounted) {
+    if (!mounted || record == null) return;
+    if (await widget.onRecordWeight(record) && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Вес сохранён')));
     }
@@ -384,11 +384,27 @@ class _WeightDialogState extends State<_WeightDialog> {
     ),
   );
 
+  DateTime date = DateUtils.dateOnly(DateTime.now());
+
+  Future<void> _selectDate() async {
+    FocusScope.of(context).unfocus();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime(1900),
+      lastDate: DateUtils.dateOnly(DateTime.now()),
+      locale: Localizations.localeOf(context),
+    );
+    if (mounted && selected != null) setState(() => date = selected);
+  }
+
   double? parse(String? value) =>
       double.tryParse((value ?? '').trim().replaceAll(',', '.'));
 
   void save() {
-    if (form.currentState!.validate()) Navigator.pop(context, parse(text.text));
+    if (form.currentState!.validate()) {
+      Navigator.pop(context, WeightRecord(date, parse(text.text)!));
+    }
   }
 
   @override
@@ -399,22 +415,35 @@ class _WeightDialogState extends State<_WeightDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Записать вес за сегодня'),
+    title: const Text('Записать вес'),
     scrollable: true,
     content: Form(
       key: form,
-      child: TextFormField(
-        controller: text,
-        autofocus: true,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(labelText: 'Вес, кг'),
-        validator: (value) {
-          final kg = parse(value);
-          return kg != null && kg.isFinite && kg > 0 && kg <= 300
-              ? null
-              : 'Введите вес от 0 до 300 кг, не включая ноль';
-        },
-        onFieldSubmitted: (_) => save(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          OutlinedButton.icon(
+            onPressed: _selectDate,
+            icon: const Icon(Icons.calendar_today_outlined),
+            label: Text(
+              'Дата: ${MaterialLocalizations.of(context).formatCompactDate(date)}',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: text,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Вес, кг'),
+            validator: (value) {
+              final kg = parse(value);
+              return kg != null && kg.isFinite && kg > 0 && kg <= 300
+                  ? null
+                  : 'Введите вес от 0 до 300 кг, не включая ноль';
+            },
+            onFieldSubmitted: (_) => save(),
+          ),
+        ],
       ),
     ),
     actions: [

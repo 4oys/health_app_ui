@@ -786,10 +786,14 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  Future<bool> _recordWeight(double kg) => write(() async {
-    final updated = user.copyWith(weightKg: kg);
-    await widget.store.saveProfile(updated, weightDate: DateTime.now());
-    if (mounted) widget.onProfileChanged(updated);
+  Future<bool> _recordWeight(WeightRecord record) => write(() async {
+    if (DateUtils.isSameDay(record.date, DateTime.now())) {
+      final updated = user.copyWith(weightKg: record.kg);
+      await widget.store.saveProfile(updated, weightDate: record.date);
+      if (mounted) widget.onProfileChanged(updated);
+    } else {
+      await widget.store.saveWeight(record);
+    }
     await _loadWeights();
   });
 

@@ -108,6 +108,18 @@ class LocalHealthStore {
       ),
   ];
 
+  Future<void> saveWeight(WeightRecord record) => _saveWeight(database, record);
+
+  static Future<void> _saveWeight(
+    DatabaseExecutor db,
+    WeightRecord record,
+  ) async {
+    await db.insert('weight_history', {
+      'day': dayKey(record.date),
+      'kg': record.kg,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   static Future<void> _createWaterAdditions(Database db) async {
     await db.execute(
       'CREATE TABLE water_additions (sequence INTEGER PRIMARY KEY AUTOINCREMENT, '
@@ -248,10 +260,7 @@ class LocalHealthStore {
         'active': 1,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       if (weightDate != null) {
-        await txn.insert('weight_history', {
-          'day': dayKey(weightDate),
-          'kg': profile.weightKg,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _saveWeight(txn, WeightRecord(weightDate, profile.weightKg));
       }
     });
   }
