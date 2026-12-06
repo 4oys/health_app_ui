@@ -72,17 +72,15 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "setHealthEnabled" -> changeHealth(call.argument<Boolean>("enabled") == true, result)
+                "phoneStepsStatus" -> result.success(PhoneSteps.status(this))
+                "setPhoneStepsEnabled" -> changePhoneSteps(call.argument<Boolean>("enabled") == true, result)
                 "readHealth" -> {
                     val start = call.argument<Number>("start")?.toLong()
                     val end = call.argument<Number>("end")?.toLong()
                     if (start == null || end == null || start >= end) {
                         result.error("invalid_range", "Invalid day", null)
-                    } else if (Build.VERSION.SDK_INT >= 34) {
-                        HealthAccess.read(this, start, end, result)
-                    } else if (Build.VERSION.SDK_INT >= 28) {
-                        legacyCall(result) { result.success(LegacyHealthAccess.read(this, start, end)) }
                     } else {
-                        result.success(emptyMap<String, Any>())
+                        readHealth(start, end, result)
                     }
                 }
                 "dailySummarySettings" -> legacyCall(result) { result.success(DailySummary.settings(this)) }
@@ -107,6 +105,51 @@ class MainActivity : FlutterActivity() {
                 "setRemindersEnabled" -> changeReminders(call.argument<Boolean>("enabled") == true, result)
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun changePhoneSteps(enabled: Boolean, result: MethodChannel.Result) {
+        if (enabled && PhoneSteps.available(this) && !PhoneSteps.permitted(this)) {
+            askPermissions(arrayOf(android.Manifest.permission.ACTIVITY_RECOGNITION), PHONE_STEPS_REQUEST, result)
+            return
+        }
+        PhoneSteps.change(this, enabled) { error ->
+            if (error == null) result.success(PhoneSteps.status(this))
+            else result.error("phone_steps", error.message, null)
+        }
+    }
+
+    private fun readHealth(start: Long, end: Long, result: MethodChannel.Result) {
+        fun withPhoneSteps(health: Map<String, Any>) {
+            if (health["steps"] != null) {
+                result.success(health)
+            } else {
+                PhoneSteps.read(this, start, minOf(end, System.currentTimeMillis())) { steps ->
+                    result.success(if (steps == null) health else health + ("steps" to steps))
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            HealthAccess.read(this, start, end, object : MethodChannel.Result {
+                @Suppress("UNCHECKED_CAST")
+                override fun success(result: Any?) = withPhoneSteps(result as? Map<String, Any> ?: emptyMap())
+                override fun error(code: String, message: String?, details: Any?) =
+                    withPhoneSteps(mapOf("readFailed" to true))
+                override fun notImplemented() = withPhoneSteps(emptyMap())
+            })
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            legacyCall(result) {
+                val health = try {
+                    LegacyHealthAccess.read(this, start, end)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    mapOf("readFailed" to true)
+                }
+                withPhoneSteps(health)
+            }
+        } else {
+            result.success(emptyMap<String, Any>())
         }
     }
 
@@ -245,6 +288,10 @@ class MainActivity : FlutterActivity() {
                 permissionResult = null
                 pending.success(HealthAccess.summaryStepsGranted(this))
             }
+            PHONE_STEPS_REQUEST -> {
+                permissionResult = null
+                changePhoneSteps(PhoneSteps.permitted(this), pending)
+            }
             REMINDER_REQUEST -> {
                 permissionResult = null
                 Reminders.setEnabled(this, Reminders.canNotify(this))
@@ -259,5 +306,6 @@ class MainActivity : FlutterActivity() {
         const val SUMMARY_STEPS_REQUEST = 43
         const val LEGACY_HEALTH_REQUEST = 44
         const val LEGACY_SUMMARY_REQUEST = 45
+        const val PHONE_STEPS_REQUEST = 46
     }
 }

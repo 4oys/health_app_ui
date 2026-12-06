@@ -667,6 +667,7 @@ class _AppShellState extends State<AppShell> {
   late final AppLifecycleListener _lifecycle;
   List<WeightRecord> _weights = [];
   Map<String, bool> _healthStatus = {};
+  Map<String, bool> _phoneStepsStatus = {};
   DailyDeviceHealth _deviceHealth = const DailyDeviceHealth();
   bool _reminders = false;
   bool _changingDeviceSettings = false;
@@ -739,12 +740,14 @@ class _AppShellState extends State<AppShell> {
     try {
       final status = await DeviceServices.healthStatus(enable: enable);
       if (!mounted || request != _healthRequest) return;
-      final data = status['connected'] == true
+      final phoneSteps = await DeviceServices.phoneStepsStatus();
+      final data = status['connected'] == true || phoneSteps['enabled'] == true
           ? await DeviceServices.readHealth(day)
           : const DailyDeviceHealth();
       if (!mounted || request != _healthRequest) return;
       setState(() {
         _healthStatus = status;
+        _phoneStepsStatus = phoneSteps;
         _deviceHealth = data;
       });
       if (enable == true && status['connected'] != true) {
@@ -757,6 +760,20 @@ class _AppShellState extends State<AppShell> {
         _deviceMessage('Не удалось настроить Health Connect.');
       }
       debugPrint('Health Connect: $error');
+    }
+  }
+
+  Future<void> _changePhoneSteps(bool enabled) async {
+    try {
+      final status = await DeviceServices.phoneStepsStatus(enable: enabled);
+      if (!mounted) return;
+      if (enabled && status['enabled'] != true) {
+        _deviceMessage('Разрешите ANVIA доступ к физической активности.');
+      }
+      await _refreshDeviceData();
+    } catch (error) {
+      if (mounted) _deviceMessage('Не удалось настроить шаги с телефона.');
+      debugPrint('Шаги с телефона ANVIA: $error');
     }
   }
 
@@ -1088,6 +1105,12 @@ class _AppShellState extends State<AppShell> {
             }),
             healthConnected: _healthStatus['connected'] == true,
             healthAvailable: _healthStatus['available'] == true,
+            phoneStepsAvailable: _phoneStepsStatus['available'] == true,
+            phoneStepsEnabled: _phoneStepsStatus['enabled'] == true,
+            onPhoneStepsChanged: _changingDeviceSettings
+                ? null
+                : (value) =>
+                      _changeDeviceSetting(() => _changePhoneSteps(value)),
             healthPartial: _healthStatus['partial'] == true,
             healthInstallRequired: _healthStatus['installRequired'] == true,
             onInstallHealth: () async {

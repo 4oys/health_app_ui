@@ -34,6 +34,15 @@ class DeviceServices {
   static Future<void> openHealthConnectStore() =>
       _channel.invokeMethod<void>('openHealthConnectStore');
 
+  static Future<Map<String, bool>> phoneStepsStatus({bool? enable}) async {
+    if (!_isAndroid) return {};
+    return await _channel.invokeMapMethod<String, bool>(
+          enable == null ? 'phoneStepsStatus' : 'setPhoneStepsEnabled',
+          enable == null ? null : {'enabled': enable},
+        ) ??
+        {};
+  }
+
   static Future<DailyDeviceHealth> readHealth(DateTime date) async {
     if (!_isAndroid) return const DailyDeviceHealth();
     final start = DateTime(date.year, date.month, date.day);
@@ -70,6 +79,7 @@ class DeviceServices {
       minute: data['minute'] as int,
       canRequestSteps: data['canRequestSteps'] as bool,
       stepsGranted: data['stepsGranted'] as bool,
+      phoneStepsEnabled: data['phoneStepsEnabled'] == true,
     );
   }
 
@@ -163,4 +173,5 @@ typedef DailySummarySettings = ({
   int minute,
   bool canRequestSteps,
   bool stepsGranted,
+  bool phoneStepsEnabled,
 });

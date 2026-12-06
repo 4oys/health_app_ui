@@ -18,6 +18,9 @@ class ProfileSettingsScreen extends StatelessWidget {
     required this.onThemeChanged,
     required this.healthConnected,
     required this.healthAvailable,
+    required this.phoneStepsAvailable,
+    required this.phoneStepsEnabled,
+    required this.onPhoneStepsChanged,
     required this.healthPartial,
     required this.healthInstallRequired,
     required this.onInstallHealth,
@@ -32,6 +35,9 @@ class ProfileSettingsScreen extends StatelessWidget {
   final ValueChanged<ThemeMode> onThemeChanged;
   final bool healthConnected;
   final bool healthAvailable;
+  final bool phoneStepsAvailable;
+  final bool phoneStepsEnabled;
+  final ValueChanged<bool>? onPhoneStepsChanged;
   final bool healthPartial;
   final bool healthInstallRequired;
   final VoidCallback onInstallHealth;
@@ -90,6 +96,16 @@ class ProfileSettingsScreen extends StatelessWidget {
                 ),
                 value: healthConnected,
                 onChanged: healthAvailable ? onHealthChanged : null,
+              ),
+            if (phoneStepsAvailable)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Шаги с телефона'),
+                subtitle: const Text(
+                  'Считать шаги, если их нет в Health Connect',
+                ),
+                value: phoneStepsEnabled,
+                onChanged: onPhoneStepsChanged,
               ),
             Row(
               children: [

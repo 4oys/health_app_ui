@@ -36,6 +36,7 @@ internal object DailySummary {
             "minute" to prefs(context).getInt("daily_summary_minute", 0),
             "canRequestSteps" to canRequest,
             "stepsGranted" to granted,
+            "phoneStepsEnabled" to PhoneSteps.enabled(context),
         )
     }
 
@@ -90,6 +91,22 @@ internal object DailySummary {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
+        var sourceResolved = false
+        fun resolveSteps(steps: Int?) {
+            if (sourceResolved) return
+            sourceResolved = true
+            handler.removeCallbacksAndMessages(null)
+            if (steps != null || !PhoneSteps.enabled(context)) {
+                complete(steps)
+                return
+            }
+            handler.postDelayed({ complete(null) }, 3000)
+            try {
+                PhoneSteps.read(context, start.timeInMillis, now.timeInMillis, ::complete)
+            } catch (_: RuntimeException) {
+                complete(null)
+            }
+        }
         if (Build.VERSION.SDK_INT in 28..33) {
             CoroutineScope(Dispatchers.Main).launch {
                 var steps: Int? = null
@@ -105,25 +122,25 @@ internal object DailySummary {
                 } catch (error: Exception) {
                     Log.w("AnviaDailySummary", "Could not read steps in the background", error)
                 } finally {
-                    complete(steps)
+                    resolveSteps(steps)
                 }
             }
             return
         }
         if (Build.VERSION.SDK_INT < 34 || !HealthAccess.summaryStepsGranted(context)) {
-            complete(null)
+            resolveSteps(null)
             return
         }
-        handler.postDelayed({ complete(null) }, 4000)
+        handler.postDelayed({ resolveSteps(null) }, 4000)
         try {
             HealthAccess.read(context, start.timeInMillis, now.timeInMillis, object : MethodChannel.Result {
                 override fun success(result: Any?) =
-                    complete(((result as? Map<*, *>)?.get("steps") as? Number)?.toInt())
-                override fun error(code: String, message: String?, details: Any?) = complete(null)
-                override fun notImplemented() = complete(null)
+                    resolveSteps(((result as? Map<*, *>)?.get("steps") as? Number)?.toInt())
+                override fun error(code: String, message: String?, details: Any?) = resolveSteps(null)
+                override fun notImplemented() = resolveSteps(null)
             }, stepsOnly = true)
         } catch (_: RuntimeException) {
-            complete(null)
+            resolveSteps(null)
         }
     }
 

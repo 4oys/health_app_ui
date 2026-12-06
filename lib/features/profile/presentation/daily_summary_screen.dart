@@ -137,6 +137,8 @@ class _DailySummaryScreenState extends State<DailySummaryScreen> {
                       ? 'Данные будут обновляться через Health Connect.'
                       : settings.canRequestSteps
                       ? 'Разрешите ANVIA читать шаги, когда приложение закрыто.'
+                      : settings.phoneStepsEnabled
+                      ? 'Используется подсчёт шагов с телефона.'
                       : 'Подключите шаги в Health Connect, чтобы видеть их в итогах.',
                 ),
                 trailing: settings.stepsGranted
