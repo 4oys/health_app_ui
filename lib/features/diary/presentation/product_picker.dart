@@ -570,7 +570,7 @@ class _ManualProductDialogState extends State<_ManualProductDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Отмена'),
       ),
-      FilledButton(onPressed: _save, child: const Text('Указать порцию')),
+      FilledButton(onPressed: _save, child: const Text('Добавить')),
     ],
   );
 }
