@@ -19,7 +19,7 @@ class LocalHealthStore {
     return LocalHealthStore(
       await openDatabase(
         '${await getDatabasesPath()}/anvia_local.db',
-        version: 7,
+        version: 8,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
@@ -34,6 +34,11 @@ class LocalHealthStore {
           if (from < 5) await _createWaterAdditions(db);
           if (from < 6) await _createWeightHistory(db);
           if (from < 7) await _createAppSettings(db);
+          if (from < 8) {
+            await db.execute(
+              'ALTER TABLE profile ADD COLUMN manual_calories INTEGER',
+            );
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -42,7 +47,7 @@ class LocalHealthStore {
             name TEXT NOT NULL, email TEXT NOT NULL,
             age INTEGER NOT NULL, sex TEXT NOT NULL,
             height REAL NOT NULL, weight REAL NOT NULL, target REAL NOT NULL,
-            goal TEXT NOT NULL, calories INTEGER NOT NULL,
+            goal TEXT NOT NULL, calories INTEGER NOT NULL, manual_calories INTEGER,
             activity TEXT NOT NULL, active INTEGER NOT NULL
           )
         ''');
@@ -237,6 +242,7 @@ class LocalHealthStore {
         targetKg: (row['target'] as num).toDouble(),
         goal: Goal.values.byName(row['goal'] as String),
         calorieTarget: row['calories'] as int,
+        manualCalorieTarget: row['manual_calories'] as int?,
         activityLevel: row['activity'] as String,
       ),
       active: row['active'] == 1,
@@ -255,7 +261,11 @@ class LocalHealthStore {
         'weight': profile.weightKg,
         'target': profile.targetKg,
         'goal': profile.goal.name,
-        'calories': HealthCalculations.nutritionTargets(profile).calories,
+        'calories': HealthCalculations.nutritionTargets(
+          profile,
+          useManual: false,
+        ).calories,
+        'manual_calories': profile.manualCalorieTarget,
         'activity': profile.activityLevel,
         'active': 1,
       }, conflictAlgorithm: ConflictAlgorithm.replace);

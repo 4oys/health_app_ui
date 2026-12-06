@@ -12,6 +12,7 @@ import 'features/health/data/device_services.dart';
 import 'features/health/domain/calculations.dart';
 import 'features/health/domain/models.dart';
 import 'features/health/presentation/analytics_screen.dart';
+import 'features/profile/presentation/calorie_target_dialog.dart';
 import 'features/profile/presentation/profile_settings_screen.dart';
 
 void main() {
@@ -828,6 +829,15 @@ class _AppShellState extends State<AppShell> {
     return operation;
   }
 
+  Future<bool> _saveCalorieTarget(int? calories) => write(() async {
+    final updated = user.copyWith(
+      manualCalorieTarget: calories,
+      resetCalorieTarget: calories == null,
+    );
+    await widget.store.saveProfile(updated);
+    if (mounted) widget.onProfileChanged(updated);
+  });
+
   Future<void> editProfile() async {
     final updated = await Navigator.of(context).push<UserProfile>(
       MaterialPageRoute(
@@ -1042,7 +1052,11 @@ class _AppShellState extends State<AppShell> {
             sleepStages: _deviceHealth.sleepStages,
             onRecordWeight: _recordWeight,
           ),
-          ProfileScreen(user: user, onEdit: editProfile),
+          ProfileScreen(
+            user: user,
+            onEdit: editProfile,
+            onCalorieTargetChanged: _saveCalorieTarget,
+          ),
           ProfileSettingsScreen(
             onExit: signOut,
             onTemplates: editTemplates,
@@ -1111,10 +1125,16 @@ class _AppShellState extends State<AppShell> {
 }
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, required this.user, required this.onEdit});
+  const ProfileScreen({
+    super.key,
+    required this.user,
+    required this.onEdit,
+    required this.onCalorieTargetChanged,
+  });
 
   final UserProfile user;
   final VoidCallback onEdit;
+  final Future<bool> Function(int?) onCalorieTargetChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1259,33 +1279,48 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: 8),
               Chip(label: Text(user.goal.title)),
               Text('${targets.calories} ккал в день'),
+              if (user.manualCalorieTarget != null)
+                const Text('Задано вручную'),
               Text(
                 'Белки ${targets.protein} г · Жиры ${targets.fat} г · Углеводы ${targets.carbs} г',
               ),
-              TextButton(
+              TextButton.icon(
                 onPressed: () => showDialog<void>(
                   context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Как рассчитана цель'),
-                    content: Text(
-                      user.age < 18 || targets.restingEnergy <= 0
-                          ? 'Уточните данные профиля для персонального расчёта.'
-                          : 'Расход в покое по Миффлину — Сан Жеору: '
-                                '${targets.restingEnergy.round()} ккал.\n'
-                                'Коэффициент активности: ${targets.activityFactor}.\n'
-                                'Поправка по цели: ${targets.adjustment} ккал.\n'
-                                'Итоговая цель: ${targets.calories} ккал в день.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Закрыть'),
-                      ),
-                    ],
+                  builder: (_) => CalorieTargetDialog(
+                    currentCalories: targets.calories,
+                    isManual: user.manualCalorieTarget != null,
+                    onSave: onCalorieTargetChanged,
                   ),
                 ),
-                child: const Text('Как рассчитана цель'),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Изменить норму калорий'),
               ),
+              if (user.manualCalorieTarget == null)
+                TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('Как рассчитана цель'),
+                      content: Text(
+                        user.age < 18 || targets.restingEnergy <= 0
+                            ? 'Уточните данные профиля для персонального расчёта.'
+                            : 'Расход в покое по Миффлину — Сан Жеору: '
+                                  '${targets.restingEnergy.round()} ккал.\n'
+                                  'Коэффициент активности: ${targets.activityFactor}.\n'
+                                  'Поправка по цели: ${targets.adjustment} ккал.\n'
+                                  'Итоговая цель: ${targets.calories} ккал в день.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Закрыть'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  child: const Text('Как рассчитана цель'),
+                ),
             ],
           ),
         ),

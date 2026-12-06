@@ -102,9 +102,10 @@ internal object DailySummary {
         )
         return try {
             SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                val calorieTarget = if (db.version >= 8) "COALESCE(manual_calories, calories)" else "calories"
                 db.rawQuery(
                     """
-                    SELECT calories,
+                    SELECT $calorieTarget,
                       COALESCE((SELECT ROUND(SUM(kcal * grams / 100.0)) FROM food_entries WHERE day = ?), 0),
                       COALESCE((SELECT goal_ml FROM water_settings WHERE id = 1), 2000),
                       COALESCE((SELECT volume FROM water WHERE day = ?), 0)

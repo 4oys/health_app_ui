@@ -11,7 +11,10 @@ typedef NutritionTargets = ({
 });
 
 class HealthCalculations {
-  static NutritionTargets nutritionTargets(UserProfile user) {
+  static NutritionTargets nutritionTargets(
+    UserProfile user, {
+    bool useManual = true,
+  }) {
     final restingEnergy =
         10 * user.weightKg +
         6.25 * user.heightCm -
@@ -30,9 +33,12 @@ class HealthCalculations {
       Goal.maintain => 0,
     };
     final estimate = restingEnergy * activityFactor + adjustment;
-    final calories = estimate > 0 && user.age >= 18
+    final automaticCalories = estimate > 0 && user.age >= 18
         ? estimate.round()
         : user.calorieTarget;
+    final calories = useManual
+        ? user.manualCalorieTarget ?? automaticCalories
+        : automaticCalories;
     final proteinShare = user.goal == Goal.lose ? .25 : .20;
     final carbShare = user.goal == Goal.lose ? .45 : .50;
     return (

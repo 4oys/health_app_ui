@@ -19,6 +19,7 @@ class UserProfile {
     this.targetKg = 71,
     this.goal = Goal.lose,
     this.calorieTarget = 2200,
+    this.manualCalorieTarget,
     this.activityLevel = 'Умеренная',
   });
   final String name;
@@ -30,6 +31,7 @@ class UserProfile {
   final double targetKg;
   final Goal goal;
   final int calorieTarget;
+  final int? manualCalorieTarget;
   final String activityLevel;
 
   UserProfile copyWith({
@@ -42,6 +44,8 @@ class UserProfile {
     double? targetKg,
     Goal? goal,
     int? calorieTarget,
+    int? manualCalorieTarget,
+    bool resetCalorieTarget = false,
     String? activityLevel,
   }) => UserProfile(
     name: name ?? this.name,
@@ -53,6 +57,9 @@ class UserProfile {
     targetKg: targetKg ?? this.targetKg,
     goal: goal ?? this.goal,
     calorieTarget: calorieTarget ?? this.calorieTarget,
+    manualCalorieTarget: resetCalorieTarget
+        ? null
+        : manualCalorieTarget ?? this.manualCalorieTarget,
     activityLevel: activityLevel ?? this.activityLevel,
   );
 }
