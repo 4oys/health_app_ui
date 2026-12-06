@@ -41,11 +41,12 @@ class HealthCalculations {
         : automaticCalories;
     final proteinShare = user.goal == Goal.lose ? .25 : .20;
     final carbShare = user.goal == Goal.lose ? .45 : .50;
+    final macros = user.manualMacroTargets;
     return (
       calories: calories,
-      protein: (calories * proteinShare / 4).round(),
-      fat: (calories * .30 / 9).round(),
-      carbs: (calories * carbShare / 4).round(),
+      protein: macros?.protein ?? (calories * proteinShare / 4).round(),
+      fat: macros?.fat ?? (calories * .30 / 9).round(),
+      carbs: macros?.carbs ?? (calories * carbShare / 4).round(),
       restingEnergy: restingEnergy,
       activityFactor: activityFactor,
       adjustment: adjustment,

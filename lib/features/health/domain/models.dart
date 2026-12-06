@@ -8,6 +8,8 @@ extension GoalTitle on Goal {
   };
 }
 
+typedef MacroTargets = ({int protein, int fat, int carbs});
+
 class UserProfile {
   const UserProfile({
     this.name = 'Александр',
@@ -20,6 +22,7 @@ class UserProfile {
     this.goal = Goal.lose,
     this.calorieTarget = 2200,
     this.manualCalorieTarget,
+    this.manualMacroTargets,
     this.activityLevel = 'Умеренная',
   });
   final String name;
@@ -32,6 +35,7 @@ class UserProfile {
   final Goal goal;
   final int calorieTarget;
   final int? manualCalorieTarget;
+  final MacroTargets? manualMacroTargets;
   final String activityLevel;
 
   UserProfile copyWith({
@@ -46,6 +50,8 @@ class UserProfile {
     int? calorieTarget,
     int? manualCalorieTarget,
     bool resetCalorieTarget = false,
+    MacroTargets? manualMacroTargets,
+    bool resetMacroTargets = false,
     String? activityLevel,
   }) => UserProfile(
     name: name ?? this.name,
@@ -60,6 +66,9 @@ class UserProfile {
     manualCalorieTarget: resetCalorieTarget
         ? null
         : manualCalorieTarget ?? this.manualCalorieTarget,
+    manualMacroTargets: resetMacroTargets
+        ? null
+        : manualMacroTargets ?? this.manualMacroTargets,
     activityLevel: activityLevel ?? this.activityLevel,
   );
 }

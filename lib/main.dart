@@ -13,6 +13,7 @@ import 'features/health/domain/calculations.dart';
 import 'features/health/domain/models.dart';
 import 'features/health/presentation/analytics_screen.dart';
 import 'features/profile/presentation/calorie_target_dialog.dart';
+import 'features/profile/presentation/macro_targets_dialog.dart';
 import 'features/profile/presentation/profile_settings_screen.dart';
 
 void main() {
@@ -838,6 +839,15 @@ class _AppShellState extends State<AppShell> {
     if (mounted) widget.onProfileChanged(updated);
   });
 
+  Future<bool> _saveMacroTargets(MacroTargets? targets) => write(() async {
+    final updated = user.copyWith(
+      manualMacroTargets: targets,
+      resetMacroTargets: targets == null,
+    );
+    await widget.store.saveProfile(updated);
+    if (mounted) widget.onProfileChanged(updated);
+  });
+
   Future<void> editProfile() async {
     final updated = await Navigator.of(context).push<UserProfile>(
       MaterialPageRoute(
@@ -1056,6 +1066,7 @@ class _AppShellState extends State<AppShell> {
             user: user,
             onEdit: editProfile,
             onCalorieTargetChanged: _saveCalorieTarget,
+            onMacroTargetsChanged: _saveMacroTargets,
           ),
           ProfileSettingsScreen(
             onExit: signOut,
@@ -1130,11 +1141,13 @@ class ProfileScreen extends StatelessWidget {
     required this.user,
     required this.onEdit,
     required this.onCalorieTargetChanged,
+    required this.onMacroTargetsChanged,
   });
 
   final UserProfile user;
   final VoidCallback onEdit;
   final Future<bool> Function(int?) onCalorieTargetChanged;
+  final Future<bool> Function(MacroTargets?) onMacroTargetsChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1280,10 +1293,12 @@ class ProfileScreen extends StatelessWidget {
               Chip(label: Text(user.goal.title)),
               Text('${targets.calories} ккал в день'),
               if (user.manualCalorieTarget != null)
-                const Text('Задано вручную'),
+                const Text('Калории заданы вручную'),
               Text(
                 'Белки ${targets.protein} г · Жиры ${targets.fat} г · Углеводы ${targets.carbs} г',
               ),
+              if (user.manualMacroTargets != null)
+                const Text('БЖУ заданы вручную'),
               TextButton.icon(
                 onPressed: () => showDialog<void>(
                   context: context,
@@ -1295,6 +1310,22 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Изменить норму калорий'),
+              ),
+              TextButton.icon(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => MacroTargetsDialog(
+                    current: (
+                      protein: targets.protein,
+                      fat: targets.fat,
+                      carbs: targets.carbs,
+                    ),
+                    isManual: user.manualMacroTargets != null,
+                    onSave: onMacroTargetsChanged,
+                  ),
+                ),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Изменить нормы БЖУ'),
               ),
               if (user.manualCalorieTarget == null)
                 TextButton(

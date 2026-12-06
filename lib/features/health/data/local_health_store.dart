@@ -19,7 +19,7 @@ class LocalHealthStore {
     return LocalHealthStore(
       await openDatabase(
         '${await getDatabasesPath()}/anvia_local.db',
-        version: 8,
+        version: 9,
         onUpgrade: (db, from, _) async {
           if (from < 2) {
             await db.execute(
@@ -39,6 +39,17 @@ class LocalHealthStore {
               'ALTER TABLE profile ADD COLUMN manual_calories INTEGER',
             );
           }
+          if (from < 9) {
+            for (final column in [
+              'manual_protein',
+              'manual_fat',
+              'manual_carbs',
+            ]) {
+              await db.execute(
+                'ALTER TABLE profile ADD COLUMN $column INTEGER',
+              );
+            }
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -48,6 +59,7 @@ class LocalHealthStore {
             age INTEGER NOT NULL, sex TEXT NOT NULL,
             height REAL NOT NULL, weight REAL NOT NULL, target REAL NOT NULL,
             goal TEXT NOT NULL, calories INTEGER NOT NULL, manual_calories INTEGER,
+            manual_protein INTEGER, manual_fat INTEGER, manual_carbs INTEGER,
             activity TEXT NOT NULL, active INTEGER NOT NULL
           )
         ''');
@@ -231,6 +243,9 @@ class LocalHealthStore {
     final rows = await database.query('profile', limit: 1);
     if (rows.isEmpty) return (profile: null, active: false);
     final row = rows.single;
+    final protein = row['manual_protein'] as int?;
+    final fat = row['manual_fat'] as int?;
+    final carbs = row['manual_carbs'] as int?;
     return (
       profile: UserProfile(
         name: row['name'] as String,
@@ -243,6 +258,9 @@ class LocalHealthStore {
         goal: Goal.values.byName(row['goal'] as String),
         calorieTarget: row['calories'] as int,
         manualCalorieTarget: row['manual_calories'] as int?,
+        manualMacroTargets: protein != null && fat != null && carbs != null
+            ? (protein: protein, fat: fat, carbs: carbs)
+            : null,
         activityLevel: row['activity'] as String,
       ),
       active: row['active'] == 1,
@@ -266,6 +284,9 @@ class LocalHealthStore {
           useManual: false,
         ).calories,
         'manual_calories': profile.manualCalorieTarget,
+        'manual_protein': profile.manualMacroTargets?.protein,
+        'manual_fat': profile.manualMacroTargets?.fat,
+        'manual_carbs': profile.manualMacroTargets?.carbs,
         'activity': profile.activityLevel,
         'active': 1,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
