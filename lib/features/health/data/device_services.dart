@@ -55,6 +55,32 @@ class DeviceServices {
     );
   }
 
+  static Future<List<ReminderSchedule>> loadReminderSchedule() async {
+    final entries = await _channel.invokeListMethod<Map>('reminderSchedule');
+    return [
+      for (final entry in entries ?? const <Map>[])
+        ReminderSchedule(
+          water: entry['type'] == 'water',
+          hour: entry['hour'] as int,
+          minute: entry['minute'] as int,
+          days: (entry['days'] as List).cast<int>().toSet(),
+        ),
+    ];
+  }
+
+  static Future<void> saveReminderSchedule(List<ReminderSchedule> entries) =>
+      _channel.invokeMethod<void>('saveReminderSchedule', {
+        'entries': [
+          for (final entry in entries)
+            {
+              'type': entry.water ? 'water' : 'weight',
+              'hour': entry.hour,
+              'minute': entry.minute,
+              'days': entry.days.toList()..sort(),
+            },
+        ],
+      });
+
   static Future<bool> remindersEnabled({bool? enable}) async {
     if (!supportsReminders) return false;
     return await _channel.invokeMethod<bool>(
@@ -79,4 +105,21 @@ class DailyDeviceHealth {
   final int? burnedCalories;
   final bool readFailed;
   final Map<String, int> sleepStages;
+}
+
+class ReminderSchedule {
+  const ReminderSchedule({
+    required this.water,
+    required this.hour,
+    required this.minute,
+    required this.days,
+  });
+
+  static const allDays = {1, 2, 3, 4, 5, 6, 7};
+  static const maxEntries = 8;
+
+  final bool water;
+  final int hour;
+  final int minute;
+  final Set<int> days;
 }

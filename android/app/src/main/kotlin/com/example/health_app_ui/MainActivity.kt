@@ -36,6 +36,11 @@ class MainActivity : FlutterActivity() {
                         result.success(emptyMap<String, Any>())
                     }
                 }
+                "reminderSchedule" -> result.success(Reminders.schedule(this))
+                "saveReminderSchedule" -> {
+                    if (Reminders.saveSchedule(this, call.argument("entries"))) result.success(null)
+                    else result.error("invalid_schedule", "Invalid reminder schedule", null)
+                }
                 "remindersEnabled" -> result.success(Reminders.enabled(this))
                 "setRemindersEnabled" -> changeReminders(call.argument<Boolean>("enabled") == true, result)
                 else -> result.notImplemented()

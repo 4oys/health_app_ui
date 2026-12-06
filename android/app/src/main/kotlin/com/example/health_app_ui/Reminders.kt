@@ -12,15 +12,46 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import java.util.Calendar
+import org.json.JSONArray
 
 internal object Reminders {
     private const val CHANNEL = "anvia_reminders"
-    private data class Reminder(val id: Int, val hour: Int, val title: String, val text: String)
-    private val reminders = listOf(
-        Reminder(1, 11, "Вода за день", "Если уже пили воду, запишите объём в ANVIA."),
-        Reminder(2, 16, "Вода за день", "Загляните в трекер воды и обновите записи."),
-        Reminder(3, 8, "Запись веса", "Если сегодня взвешивались, сохраните результат в ANVIA."),
+    private const val SCHEDULE = "reminders_schedule"
+    private const val MAX_REMINDERS = 8
+
+    private val defaults = listOf(
+        mapOf("type" to "water", "hour" to 11, "minute" to 0, "days" to (1..7).toList()),
+        mapOf("type" to "water", "hour" to 16, "minute" to 0, "days" to (1..7).toList()),
+        mapOf("type" to "weight", "hour" to 8, "minute" to 0, "days" to (1..7).toList()),
     )
+
+    fun schedule(context: Context): List<Map<String, Any>> {
+        val saved = prefs(context).getString(SCHEDULE, null) ?: return defaults
+        val entries = JSONArray(saved)
+        return (0 until entries.length()).map { index ->
+            val entry = entries.getJSONObject(index)
+            val days = entry.getJSONArray("days")
+            mapOf(
+                "type" to entry.getString("type"),
+                "hour" to entry.getInt("hour"),
+                "minute" to entry.getInt("minute"),
+                "days" to (0 until days.length()).map { days.getInt(it) },
+            )
+        }
+    }
+
+    fun saveSchedule(context: Context, entries: List<Map<String, Any>>?): Boolean {
+        if (entries == null || entries.size > MAX_REMINDERS || entries.any {
+            it["type"] !in listOf("water", "weight") ||
+                (it["hour"] as? Int) !in 0..23 || (it["minute"] as? Int) !in 0..59 ||
+                (it["days"] as? List<*>)?.let { days ->
+                    days.isNotEmpty() && days.all { day -> (day as? Int) in 1..7 }
+                } != true
+        }) return false
+        prefs(context).edit().putString(SCHEDULE, JSONArray(entries).toString()).apply()
+        reschedule(context)
+        return true
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences("anvia_device", Context.MODE_PRIVATE)
 
@@ -50,22 +81,30 @@ internal object Reminders {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val manager = context.getSystemService(NotificationManager::class.java)
         val enabled = enabled(context)
-        for (reminder in reminders) {
-            if (onlyId != null && reminder.id != onlyId) continue
-            val intent = alarmIntent(context, reminder.id)
-            if (enabled) {
-                val whenToRun = Calendar.getInstance().apply {
-                    set(Calendar.HOUR_OF_DAY, reminder.hour)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                    if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
-                }
-                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenToRun.timeInMillis, intent)
-            } else {
+        val reminders = schedule(context)
+        for (id in 1..MAX_REMINDERS) {
+            if (onlyId != null && id != onlyId) continue
+            val intent = alarmIntent(context, id)
+            val reminder = reminders.getOrNull(id - 1)
+            if (!enabled || reminder == null) {
                 alarms.cancel(intent)
-                manager.cancel(reminder.id)
+                manager.cancel(id)
+                continue
             }
+            val now = System.currentTimeMillis()
+            val days = reminder.getValue("days") as List<*>
+            val whenToRun = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, reminder.getValue("hour") as Int)
+                set(Calendar.MINUTE, reminder.getValue("minute") as Int)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                while (timeInMillis <= now || (get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1 !in days) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                    set(Calendar.HOUR_OF_DAY, reminder.getValue("hour") as Int)
+                    set(Calendar.MINUTE, reminder.getValue("minute") as Int)
+                }
+            }
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenToRun.timeInMillis, intent)
         }
     }
 
@@ -76,7 +115,8 @@ internal object Reminders {
 
     fun deliver(context: Context, id: Int) {
         if (!enabled(context)) return
-        val reminder = reminders.firstOrNull { it.id == id } ?: return
+        val reminder = schedule(context).getOrNull(id - 1) ?: return
+        val water = reminder["type"] == "water"
         val openApp = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -85,8 +125,11 @@ internal object Reminders {
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL)
             else Notification.Builder(context)
-        val notification = builder.setContentTitle(reminder.title)
-            .setContentText(reminder.text)
+        val notification = builder.setContentTitle(if (water) "Вода за день" else "Запись веса")
+            .setContentText(
+                if (water) "Запишите выпитую воду в ANVIA."
+                else "Если сегодня взвешивались, сохраните результат в ANVIA."
+            )
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentIntent(openApp)
             .setAutoCancel(true)

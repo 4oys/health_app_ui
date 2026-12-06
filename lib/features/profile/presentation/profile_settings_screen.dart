@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme.dart';
 import '../../health/data/device_services.dart';
 import '../../help/presentation/help_screen.dart';
+import 'reminder_settings_screen.dart';
 
 String _themeLabel(ThemeMode mode) =>
     mode == ThemeMode.light ? 'Светлая' : 'Тёмная';
@@ -79,12 +80,23 @@ class ProfileSettingsScreen extends StatelessWidget {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Напоминания'),
-              subtitle: const Text('Вес около 08:00, вода около 11:00 и 16:00'),
+              subtitle: const Text('Уведомления о воде и весе'),
               value: reminders,
               onChanged: DeviceServices.supportsReminders
                   ? onRemindersChanged
                   : null,
             ),
+            if (DeviceServices.supportsReminders)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Расписание напоминаний'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ReminderSettingsScreen(enabled: reminders),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

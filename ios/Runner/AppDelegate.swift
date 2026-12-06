@@ -5,11 +5,22 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let reminderSettingsKey = "anvia.reminders.enabled"
-  private let reminders = [
-    ("anvia.weight", 8, "Запись веса", "Если сегодня взвешивались, сохраните результат в ANVIA."),
-    ("anvia.water.am", 11, "Вода за день", "Если уже пили воду, запишите объём в ANVIA."),
-    ("anvia.water.pm", 16, "Вода за день", "Загляните в трекер воды и обновите записи.")
+  private let scheduleKey = "anvia.reminders.schedule"
+  private let maxReminders = 8
+  private let defaultSchedule: [[String: Any]] = [
+    ["type": "water", "hour": 11, "minute": 0, "days": Array(1...7)],
+    ["type": "water", "hour": 16, "minute": 0, "days": Array(1...7)],
+    ["type": "weight", "hour": 8, "minute": 0, "days": Array(1...7)]
   ]
+
+  private var reminderSchedule: [[String: Any]] {
+    UserDefaults.standard.array(forKey: scheduleKey) as? [[String: Any]] ?? defaultSchedule
+  }
+
+  private var reminderIDs: [String] {
+    ["anvia.weight", "anvia.water.am", "anvia.water.pm"] +
+      (0..<maxReminders).flatMap { index in (1...7).map { "anvia.reminder.\(index).\($0)" } }
+  }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
@@ -22,6 +33,11 @@ import UserNotifications
         return
       }
       switch call.method {
+      case "reminderSchedule":
+        result(self.reminderSchedule)
+      case "saveReminderSchedule":
+        let args = call.arguments as? [String: Any]
+        self.saveReminderSchedule(args?["entries"] as? [[String: Any]], result: result)
       case "remindersEnabled":
         let preferences = UserDefaults.standard.bool(forKey: self.reminderSettingsKey)
         UNUserNotificationCenter.current().getNotificationSettings { settings in
@@ -43,7 +59,7 @@ import UserNotifications
 
   private func setRemindersEnabled(_ enabled: Bool, result: @escaping FlutterResult) {
     let center = UNUserNotificationCenter.current()
-    let ids = reminders.map { $0.0 }
+    let ids = reminderIDs
     guard enabled else {
       center.removePendingNotificationRequests(withIdentifiers: ids)
       center.removeDeliveredNotifications(withIdentifiers: ids)
@@ -62,7 +78,7 @@ import UserNotifications
         DispatchQueue.main.async { result(false) }
         return
       }
-      self.scheduleReminder(at: 0, center: center) { error in
+      self.replaceReminders(self.reminderSchedule, center: center) { error in
         DispatchQueue.main.async {
           if let error {
             center.removePendingNotificationRequests(withIdentifiers: ids)
@@ -77,25 +93,90 @@ import UserNotifications
     }
   }
 
-  private func scheduleReminder(
-    at index: Int, center: UNUserNotificationCenter, completion: @escaping (Error?) -> Void
+  private func saveReminderSchedule(_ entries: [[String: Any]]?, result: @escaping FlutterResult) {
+    guard let entries, entries.count <= maxReminders, entries.allSatisfy({ entry in
+      guard let type = entry["type"] as? String, ["water", "weight"].contains(type),
+            let hour = entry["hour"] as? Int, (0...23).contains(hour),
+            let minute = entry["minute"] as? Int, (0...59).contains(minute),
+            let days = entry["days"] as? [Int], !days.isEmpty,
+            days.allSatisfy({ (1...7).contains($0) }) else { return false }
+      return true
+    }) else {
+      result(FlutterError(code: "invalid_schedule", message: nil, details: nil))
+      return
+    }
+
+    let preferences = UserDefaults.standard
+    guard preferences.bool(forKey: reminderSettingsKey) else {
+      preferences.set(entries, forKey: scheduleKey)
+      result(nil)
+      return
+    }
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { settings in
+      guard self.allowsNotifications(settings.authorizationStatus) else {
+        DispatchQueue.main.async {
+          preferences.set(entries, forKey: self.scheduleKey)
+          result(nil)
+        }
+        return
+      }
+      self.replaceReminders(entries, center: center) { error in
+        if let error {
+          self.replaceReminders(self.reminderSchedule, center: center) { _ in
+            DispatchQueue.main.async {
+              result(FlutterError(code: "notification_schedule", message: error.localizedDescription, details: nil))
+            }
+          }
+        } else {
+          DispatchQueue.main.async {
+            preferences.set(entries, forKey: self.scheduleKey)
+            result(nil)
+          }
+        }
+      }
+    }
+  }
+
+  private func replaceReminders(
+    _ entries: [[String: Any]], center: UNUserNotificationCenter, completion: @escaping (Error?) -> Void
   ) {
-    guard index < reminders.count else {
+    center.removePendingNotificationRequests(withIdentifiers: reminderIDs)
+    let requests = entries.enumerated().flatMap { index, entry -> [UNNotificationRequest] in
+      guard let hour = entry["hour"] as? Int, let minute = entry["minute"] as? Int,
+            let days = entry["days"] as? [Int] else { return [] }
+      let water = entry["type"] as? String == "water"
+      let content = UNMutableNotificationContent()
+      content.title = water ? "Вода за день" : "Запись веса"
+      content.body = water ? "Запишите выпитую воду в ANVIA."
+        : "Если сегодня взвешивались, сохраните результат в ANVIA."
+      content.sound = .default
+
+      return Set(days).map { day in
+        let date = DateComponents(hour: hour, minute: minute, weekday: day % 7 + 1)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: date, repeats: true)
+        return UNNotificationRequest(
+          identifier: "anvia.reminder.\(index).\(day)", content: content, trigger: trigger
+        )
+      }
+    }
+    scheduleReminders(requests[...], center: center, completion: completion)
+  }
+
+  private func scheduleReminders(
+    _ requests: ArraySlice<UNNotificationRequest>,
+    center: UNUserNotificationCenter,
+    completion: @escaping (Error?) -> Void
+  ) {
+    guard let request = requests.first else {
       completion(nil)
       return
     }
-    let (id, hour, title, body) = reminders[index]
-    let content = UNMutableNotificationContent()
-    content.title = title
-    content.body = body
-    content.sound = .default
-    let time = DateComponents(hour: hour, minute: 0)
-    let trigger = UNCalendarNotificationTrigger(dateMatching: time, repeats: true)
-    center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { error in
+    center.add(request) { error in
       if let error {
         completion(error)
       } else {
-        self.scheduleReminder(at: index + 1, center: center, completion: completion)
+        self.scheduleReminders(requests.dropFirst(), center: center, completion: completion)
       }
     }
   }
