@@ -62,8 +62,8 @@ internal object DailySummary {
             try {
                 if (time(context) != null) {
                     val stepLine = steps?.let { goalLine("Шаги", it, 10_000, "шагов") }
-                        ?: "Шаги: нет данных"
-                    Reminders.notify(context, ID, "Итоги дня", (totals + stepLine).joinToString("\n"))
+                    val lines = totals + listOfNotNull(stepLine)
+                    Reminders.notify(context, ID, "Итоги дня", lines.joinToString("\n"))
                 }
             } finally {
                 pending.finish()
