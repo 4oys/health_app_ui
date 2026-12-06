@@ -114,6 +114,15 @@ class _ProductPickerState extends State<_ProductPicker> {
     });
   }
 
+  Future<void> createProduct() async {
+    FocusScope.of(context).unfocus();
+    final product = await showDialog<Product>(
+      context: context,
+      builder: (_) => const _ManualProductDialog(),
+    );
+    if (mounted && product != null) select(product);
+  }
+
   Future<void> lookup(String code) async {
     if (!RegExp(r'^\d{8,14}$').hasMatch(code)) {
       setState(() => message = 'Введите штрихкод из 8–14 цифр.');
@@ -294,6 +303,15 @@ class _ProductPickerState extends State<_ProductPicker> {
                         child: const Text('Ввести штрихкод'),
                       ),
                     ),
+                    if (product == null)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          onPressed: saving ? null : createProduct,
+                          icon: const Icon(Icons.add),
+                          label: const Text('Создать продукт'),
+                        ),
+                      ),
                     if (loading) const LinearProgressIndicator(),
                     if (searchFailed) ...[
                       Text(
@@ -459,6 +477,102 @@ class _ProductResult extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ManualProductDialog extends StatefulWidget {
+  const _ManualProductDialog();
+
+  @override
+  State<_ManualProductDialog> createState() => _ManualProductDialogState();
+}
+
+class _ManualProductDialogState extends State<_ManualProductDialog> {
+  final _form = GlobalKey<FormState>();
+  final _amounts = <String, double>{};
+  String _name = '';
+
+  double? _parse(String? value) =>
+      double.tryParse((value ?? '').trim().replaceAll(',', '.'));
+
+  void _save() {
+    final form = _form.currentState!;
+    if (!form.validate()) return;
+    form.save();
+    Navigator.pop(
+      context,
+      Product(
+        id: DateTime.now().microsecondsSinceEpoch,
+        name: _name,
+        kcal: _amounts['Калории']!,
+        protein: _amounts['Белки']!,
+        fat: _amounts['Жиры']!,
+        carbs: _amounts['Углеводы']!,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Создать продукт'),
+    scrollable: true,
+    content: Form(
+      key: _form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextFormField(
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.next,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: 'Название продукта'),
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'Введите название' : null,
+            onSaved: (value) => _name = value!.trim(),
+          ),
+          const SizedBox(height: 8),
+          Text('КБЖУ на 100 г', style: Theme.of(context).textTheme.titleMedium),
+          for (final (label, unit, maximum) in [
+            ('Калории', 'ккал', 1000),
+            ('Белки', 'г', 100),
+            ('Жиры', 'г', 100),
+            ('Углеводы', 'г', 100),
+          ]) ...[
+            const SizedBox(height: 10),
+            TextFormField(
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              textInputAction: label == 'Углеводы'
+                  ? TextInputAction.done
+                  : TextInputAction.next,
+              decoration: InputDecoration(labelText: '$label, $unit'),
+              validator: (value) {
+                final amount = _parse(value);
+                if (amount == null ||
+                    !amount.isFinite ||
+                    amount < 0 ||
+                    amount > maximum) {
+                  return 'Введите число от 0 до $maximum';
+                }
+                return null;
+              },
+              onSaved: (value) => _amounts[label] = _parse(value)!,
+              onFieldSubmitted: label == 'Углеводы' ? (_) => _save() : null,
+            ),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(onPressed: _save, child: const Text('Указать порцию')),
+    ],
+  );
 }
 
 class _BarcodeDialog extends StatefulWidget {
