@@ -40,13 +40,28 @@ class ProfileSettingsScreen extends StatelessWidget {
       AppCard(
         child: Column(
           children: [
-            SwitchListTile(
+            ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Тема'),
               subtitle: Text(_themeLabel(themeMode)),
-              value: themeMode == ThemeMode.dark,
-              onChanged: (dark) =>
-                  onThemeChanged(dark ? ThemeMode.dark : ThemeMode.light),
+              trailing: SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    icon: Icon(Icons.light_mode_outlined),
+                    tooltip: 'Светлая тема',
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    icon: Icon(Icons.dark_mode_outlined),
+                    tooltip: 'Тёмная тема',
+                  ),
+                ],
+                selected: {themeMode},
+                onSelectionChanged: (selection) =>
+                    onThemeChanged(selection.single),
+              ),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
