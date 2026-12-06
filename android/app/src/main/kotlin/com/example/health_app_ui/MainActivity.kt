@@ -85,7 +85,7 @@ class MainActivity : FlutterActivity() {
                         result.success(emptyMap<String, Any>())
                     }
                 }
-                "dailySummarySettings" -> result.success(DailySummary.settings(this))
+                "dailySummarySettings" -> legacyCall(result) { result.success(DailySummary.settings(this)) }
                 "saveDailySummarySettings" -> {
                     val enabled = call.argument<Boolean>("enabled") == true
                     val hour = call.argument<Int>("hour")
@@ -97,13 +97,7 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
-                "allowSummarySteps" -> {
-                    if (HealthAccess.summaryStepsGranted(this)) result.success(true)
-                    else if (!HealthAccess.canRequestSummarySteps(this)) result.success(false)
-                    else askPermissions(
-                        arrayOf(HealthAccess.BACKGROUND), SUMMARY_STEPS_REQUEST, result
-                    )
-                }
+                "allowSummarySteps" -> allowSummarySteps(result)
                 "reminderSchedule" -> result.success(Reminders.schedule(this))
                 "saveReminderSchedule" -> {
                     if (Reminders.saveSchedule(this, call.argument("entries"))) result.success(null)
@@ -143,6 +137,39 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun allowSummarySteps(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            if (HealthAccess.summaryStepsGranted(this)) result.success(true)
+            else if (!HealthAccess.canRequestSummarySteps(this)) result.success(false)
+            else askPermissions(arrayOf(HealthAccess.BACKGROUND), SUMMARY_STEPS_REQUEST, result)
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            legacyCall(result) {
+                val (canRequest, granted) = LegacyHealthAccess.summaryStepPermissions(this)
+                if (granted || !canRequest) result.success(granted)
+                else requestLegacyPermissions(setOf(HealthAccess.BACKGROUND), LEGACY_SUMMARY_REQUEST, result)
+            }
+        } else {
+            result.success(false)
+        }
+    }
+
+    private fun requestLegacyPermissions(
+        requested: Set<String>, code: Int, result: MethodChannel.Result,
+    ) {
+        if (permissionResult != null) {
+            result.error("permission_pending", "Another permission request is open", null)
+            return
+        }
+        val intent = LegacyHealthAccess.permissionContract.createIntent(this, requested)
+        permissionResult = result
+        try {
+            startActivityForResult(intent, code)
+        } catch (error: ActivityNotFoundException) {
+            permissionResult = null
+            throw error
+        }
+    }
+
     private fun changeLegacyHealth(enabled: Boolean, result: MethodChannel.Result) {
         legacyCall(result) {
             if (!enabled) {
@@ -155,18 +182,7 @@ class MainActivity : FlutterActivity() {
                 }
                 val requested = HealthAccess.permissions.toSet()
                 if (!LegacyHealthAccess.grants(this).containsAll(requested)) {
-                    if (permissionResult != null) {
-                        result.error("permission_pending", "Another permission request is open", null)
-                        return@legacyCall
-                    }
-                    val intent = LegacyHealthAccess.permissionContract.createIntent(this, requested)
-                    permissionResult = result
-                    try {
-                        startActivityForResult(intent, LEGACY_HEALTH_REQUEST)
-                    } catch (error: ActivityNotFoundException) {
-                        permissionResult = null
-                        throw error
-                    }
+                    requestLegacyPermissions(requested, LEGACY_HEALTH_REQUEST, result)
                     return@legacyCall
                 }
                 HealthAccess.setEnabled(this, true)
@@ -178,10 +194,16 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Handled for the Android 13 Health Connect provider")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != LEGACY_HEALTH_REQUEST || Build.VERSION.SDK_INT < 28) return
+        if (Build.VERSION.SDK_INT < 28 ||
+            (requestCode != LEGACY_HEALTH_REQUEST && requestCode != LEGACY_SUMMARY_REQUEST)
+        ) return
         val pending = permissionResult ?: return
         permissionResult = null
         legacyCall(pending) {
+            if (requestCode == LEGACY_SUMMARY_REQUEST) {
+                pending.success(LegacyHealthAccess.summaryStepPermissions(this).second)
+                return@legacyCall
+            }
             val granted = LegacyHealthAccess.grants(this)
             HealthAccess.setEnabled(this, granted.any { it in HealthAccess.permissions })
             pending.success(LegacyHealthAccess.status(this))
@@ -236,5 +258,6 @@ class MainActivity : FlutterActivity() {
         const val REMINDER_REQUEST = 42
         const val SUMMARY_STEPS_REQUEST = 43
         const val LEGACY_HEALTH_REQUEST = 44
+        const val LEGACY_SUMMARY_REQUEST = 45
     }
 }

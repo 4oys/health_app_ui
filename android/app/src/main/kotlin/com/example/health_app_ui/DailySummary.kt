@@ -9,7 +9,13 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import io.flutter.plugin.common.MethodChannel
+import java.time.Instant
 import java.util.Calendar
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal object DailySummary {
     const val ID = 9
@@ -17,13 +23,21 @@ internal object DailySummary {
     private fun prefs(context: Context) =
         context.getSharedPreferences("anvia_device", Context.MODE_PRIVATE)
 
-    fun settings(context: Context): Map<String, Any> = mapOf(
-        "enabled" to prefs(context).getBoolean("daily_summary_enabled", false),
-        "hour" to prefs(context).getInt("daily_summary_hour", 21),
-        "minute" to prefs(context).getInt("daily_summary_minute", 0),
-        "canRequestSteps" to HealthAccess.canRequestSummarySteps(context),
-        "stepsGranted" to HealthAccess.summaryStepsGranted(context),
-    )
+    suspend fun settings(context: Context): Map<String, Any> {
+        val (canRequest, granted) = when {
+            Build.VERSION.SDK_INT >= 34 ->
+                HealthAccess.canRequestSummarySteps(context) to HealthAccess.summaryStepsGranted(context)
+            Build.VERSION.SDK_INT >= 28 -> LegacyHealthAccess.summaryStepPermissions(context)
+            else -> false to false
+        }
+        return mapOf(
+            "enabled" to prefs(context).getBoolean("daily_summary_enabled", false),
+            "hour" to prefs(context).getInt("daily_summary_hour", 21),
+            "minute" to prefs(context).getInt("daily_summary_minute", 0),
+            "canRequestSteps" to canRequest,
+            "stepsGranted" to granted,
+        )
+    }
 
     fun time(context: Context): Pair<Int, Int>? {
         val preferences = prefs(context)
@@ -70,15 +84,35 @@ internal object DailySummary {
             }
         }
 
-        if (Build.VERSION.SDK_INT < 34 || !HealthAccess.summaryStepsGranted(context)) {
-            complete(null)
-            return
-        }
         val start = (now.clone() as Calendar).apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
+        }
+        if (Build.VERSION.SDK_INT in 28..33) {
+            CoroutineScope(Dispatchers.Main).launch {
+                var steps: Int? = null
+                try {
+                    steps = withTimeoutOrNull(4000) {
+                        LegacyHealthAccess.readSummarySteps(
+                            context, Instant.ofEpochMilli(start.timeInMillis),
+                            Instant.ofEpochMilli(now.timeInMillis),
+                        )
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("AnviaDailySummary", "Could not read steps in the background", error)
+                } finally {
+                    complete(steps)
+                }
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT < 34 || !HealthAccess.summaryStepsGranted(context)) {
+            complete(null)
+            return
         }
         handler.postDelayed({ complete(null) }, 4000)
         try {

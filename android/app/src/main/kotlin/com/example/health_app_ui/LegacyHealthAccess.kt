@@ -2,6 +2,7 @@ package com.example.health_app_ui
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.HeartRateRecord
@@ -26,6 +27,29 @@ internal object LegacyHealthAccess {
         if (availability(context) == HealthConnectClient.SDK_AVAILABLE)
             client(context).permissionController.getGrantedPermissions()
         else emptySet()
+
+    fun supportsBackgroundSteps(context: Context): Boolean =
+        availability(context) == HealthConnectClient.SDK_AVAILABLE &&
+            client(context).features.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+
+    suspend fun summaryStepPermissions(context: Context): Pair<Boolean, Boolean> {
+        if (!HealthAccess.isEnabled(context) || !supportsBackgroundSteps(context)) {
+            return false to false
+        }
+        val granted = grants(context)
+        val stepsGranted = HealthAccess.STEPS in granted
+        return stepsGranted to (stepsGranted && HealthAccess.BACKGROUND in granted)
+    }
+
+    suspend fun readSummarySteps(context: Context, start: Instant, end: Instant): Int? {
+        if (!summaryStepPermissions(context).second) return null
+        return readSteps(client(context), TimeRangeFilter.between(start, end))?.toInt()
+    }
+
+    private suspend fun readSteps(client: HealthConnectClient, day: TimeRangeFilter): Long? =
+        client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), day))[StepsRecord.COUNT_TOTAL]
 
     suspend fun status(context: Context): Map<String, Boolean> {
         val availability = availability(context)
@@ -61,9 +85,8 @@ internal object LegacyHealthAccess {
             }
         }
 
-        readGranted("android.permission.health.READ_STEPS") {
-            val result = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), day))
-            result[StepsRecord.COUNT_TOTAL]?.let { values["steps"] = it }
+        readGranted(HealthAccess.STEPS) {
+            readSteps(client, day)?.let { values["steps"] = it }
         }
         readGranted("android.permission.health.READ_ACTIVE_CALORIES_BURNED") {
             val metric = ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL

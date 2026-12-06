@@ -36,7 +36,7 @@ internal object HealthAccess {
     fun summaryStepsGranted(context: Context): Boolean =
         canRequestSummarySteps(context) && granted(context, BACKGROUND)
 
-    private const val STEPS = "android.permission.health.READ_STEPS"
+    const val STEPS = "android.permission.health.READ_STEPS"
     private const val HEART = "android.permission.health.READ_HEART_RATE"
     private const val SLEEP = "android.permission.health.READ_SLEEP"
     private const val ENERGY = "android.permission.health.READ_ACTIVE_CALORIES_BURNED"
@@ -224,7 +224,7 @@ class HealthPermissionsActivity : Activity() {
             .setMessage(
                 "ANVIA считывает разрешённые шаги, пульс, фазы сна и активные калории из Health Connect " +
                     "для отображения в приложении. ANVIA не записывает данные в Health Connect " +
-                    "и не отправляет эти показатели на сервер. Доступ можно отозвать в настройках Health Connect."
+                    "и не отправляет эти показатели на сервер. С отдельного разрешения ANVIA читает шаги в фоне для «Итогов дня». Доступ можно отозвать в настройках Health Connect."
             )
             .setPositiveButton("Закрыть") { _, _ -> finish() }
             .setOnCancelListener { finish() }
