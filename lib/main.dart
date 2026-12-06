@@ -968,6 +968,7 @@ class _AppShellState extends State<AppShell> {
           onUndoWater: changeWater,
         ),
         DiaryScreen(
+          history: entries,
           entries: entries
               .where((entry) => DateUtils.isSameDay(entry.date, date))
               .toList(),

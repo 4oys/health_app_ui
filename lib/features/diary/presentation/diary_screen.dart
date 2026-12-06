@@ -10,6 +10,7 @@ class DiaryScreen extends StatefulWidget {
   const DiaryScreen({
     super.key,
     required this.entries,
+    this.history = const [],
     required this.date,
     required this.catalog,
     required this.plannedMeals,
@@ -21,6 +22,7 @@ class DiaryScreen extends StatefulWidget {
   });
 
   final List<FoodEntry> entries;
+  final List<FoodEntry> history;
   final DateTime date;
   final List<Product> catalog;
   final List<String> plannedMeals;
@@ -52,6 +54,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
       meal: meal,
       date: widget.date,
       catalog: widget.catalog,
+      history: widget.history,
       onSave: widget.onAddEntries,
     );
     if (saved && mounted) setState(() => expanded.add(meal));

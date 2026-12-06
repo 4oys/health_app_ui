@@ -13,6 +13,7 @@ Future<bool> showProductPicker(
   required String meal,
   required DateTime date,
   required List<Product> catalog,
+  List<FoodEntry> history = const [],
   required Future<bool> Function(List<FoodEntry>) onSave,
 }) async =>
     await showModalBottomSheet<bool>(
@@ -25,21 +26,42 @@ Future<bool> showProductPicker(
         meal: meal,
         date: date,
         catalog: catalog,
+        recent: _recentProducts(history),
         onSave: onSave,
       ),
     ) ??
     false;
+
+Object _productKey(Product product) => product.barcode.isNotEmpty
+    ? product.barcode
+    : (
+        product.name.trim().toLowerCase(),
+        product.kcal,
+        product.protein,
+        product.fat,
+        product.carbs,
+      );
+
+List<Product> _recentProducts(List<FoodEntry> history) {
+  final seen = <Object>{};
+  return [
+    for (final entry in history.reversed)
+      if (seen.add(_productKey(entry.product))) entry.product,
+  ].take(10).toList();
+}
 
 class _ProductPicker extends StatefulWidget {
   const _ProductPicker({
     required this.meal,
     required this.date,
     required this.catalog,
+    required this.recent,
     required this.onSave,
   });
   final String meal;
   final DateTime date;
   final List<Product> catalog;
+  final List<Product> recent;
   final Future<bool> Function(List<FoodEntry>) onSave;
 
   @override
@@ -203,15 +225,27 @@ class _ProductPickerState extends State<_ProductPicker> {
     }
   }
 
+  Widget _result(Product product) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: _ProductResult(
+      product: product,
+      onTap: saving ? null : () => select(product),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final query = search.text.trim().toLowerCase();
+    final recent = widget.recent.where(
+      (product) => product.name.toLowerCase().contains(query),
+    );
+    final recentKeys = recent.map(_productKey).toSet();
     final matches = [
       ...widget.catalog.where(
         (product) => product.name.toLowerCase().contains(query),
       ),
       ...remote,
-    ];
+    ].where((product) => !recentKeys.contains(_productKey(product)));
     final product = selected;
     return PopScope(
       canPop: !saving,
@@ -380,19 +414,23 @@ class _ProductPickerState extends State<_ProductPicker> {
                         label: const Text('Добавить в список'),
                       ),
                     ] else ...[
+                      if (recent.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 8),
+                          child: Text(
+                            'Недавние',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        for (final item in recent) _result(item),
+                      ],
                       if (matches.isEmpty &&
+                          recent.isEmpty &&
                           !loading &&
                           !searchFailed &&
                           message == null)
                         const Text('Продукты с полными КБЖУ не найдены.'),
-                      for (final item in matches)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: _ProductResult(
-                            product: item,
-                            onTap: saving ? null : () => select(item),
-                          ),
-                        ),
+                      for (final item in matches) _result(item),
                       if (remote.isNotEmpty)
                         Text(
                           'Источник: Open Food Facts',
