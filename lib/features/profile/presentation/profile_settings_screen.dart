@@ -40,41 +40,14 @@ class ProfileSettingsScreen extends StatelessWidget {
       AppCard(
         child: Column(
           children: [
-            Semantics(
-              container: true,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.palette_outlined),
-                title: const Text('Тема'),
-                subtitle: Text(_themeLabel(themeMode)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  final mode = await showDialog<ThemeMode>(
-                    context: context,
-                    builder: (context) => SimpleDialog(
-                      title: const Text('Тема'),
-                      children: [
-                        for (final option in [ThemeMode.light, ThemeMode.dark])
-                          SimpleDialogOption(
-                            onPressed: () => Navigator.pop(context, option),
-                            child: Row(
-                              children: [
-                                Expanded(child: Text(_themeLabel(option))),
-                                if (option == themeMode)
-                                  const Icon(Icons.check),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                  if (context.mounted && mode != null && mode != themeMode) {
-                    onThemeChanged(mode);
-                  }
-                },
-              ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Тема'),
+              subtitle: Text(_themeLabel(themeMode)),
+              value: themeMode == ThemeMode.dark,
+              onChanged: (dark) =>
+                  onThemeChanged(dark ? ThemeMode.dark : ThemeMode.light),
             ),
-            const Divider(height: 1),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Health Connect'),
