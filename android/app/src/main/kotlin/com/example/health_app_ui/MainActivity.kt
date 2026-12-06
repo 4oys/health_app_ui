@@ -1,14 +1,39 @@
 package com.example.health_app_ui
 
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
+    private val healthScope = MainScope()
+
+    override fun onDestroy() {
+        healthScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun legacyCall(result: MethodChannel.Result, block: suspend () -> Unit) {
+        healthScope.launch {
+            try {
+                block()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                result.error("health_connect", error.message, null)
+            }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -23,7 +48,29 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
-                "healthStatus" -> result.success(HealthAccess.status(this))
+                "healthStatus" -> when {
+                    Build.VERSION.SDK_INT >= 34 -> result.success(HealthAccess.status(this))
+                    Build.VERSION.SDK_INT >= 28 -> legacyCall(result) {
+                        result.success(LegacyHealthAccess.status(this))
+                    }
+                    else -> result.success(emptyMap<String, Boolean>())
+                }
+                "openHealthConnectStore" -> {
+                    val packageId = LegacyHealthAccess.PROVIDER
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageId"))
+                            .setPackage("com.android.vending"))
+                        result.success(null)
+                    } catch (_: ActivityNotFoundException) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://play.google.com/store/apps/details?id=$packageId")))
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("unavailable", "No app can open Google Play", null)
+                        }
+                    }
+                }
                 "setHealthEnabled" -> changeHealth(call.argument<Boolean>("enabled") == true, result)
                 "readHealth" -> {
                     val start = call.argument<Number>("start")?.toLong()
@@ -32,6 +79,8 @@ class MainActivity : FlutterActivity() {
                         result.error("invalid_range", "Invalid day", null)
                     } else if (Build.VERSION.SDK_INT >= 34) {
                         HealthAccess.read(this, start, end, result)
+                    } else if (Build.VERSION.SDK_INT >= 28) {
+                        legacyCall(result) { result.success(LegacyHealthAccess.read(this, start, end)) }
                     } else {
                         result.success(emptyMap<String, Any>())
                     }
@@ -68,13 +117,21 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun changeHealth(enabled: Boolean, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 28) {
+            result.success(emptyMap<String, Boolean>())
+            return
+        }
+        if (Build.VERSION.SDK_INT < 34) {
+            changeLegacyHealth(enabled, result)
+            return
+        }
         if (!enabled) {
             HealthAccess.setEnabled(this, false)
             result.success(HealthAccess.status(this))
             return
         }
         if (!HealthAccess.available(this)) {
-            result.error("unavailable", "Health Connect requires Android 14 or newer", null)
+            result.error("unavailable", "Health Connect is unavailable", null)
             return
         }
         val missing = HealthAccess.permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
@@ -83,6 +140,51 @@ class MainActivity : FlutterActivity() {
             result.success(HealthAccess.status(this))
         } else {
             askPermissions(missing.toTypedArray(), HEALTH_REQUEST, result)
+        }
+    }
+
+    private fun changeLegacyHealth(enabled: Boolean, result: MethodChannel.Result) {
+        legacyCall(result) {
+            if (!enabled) {
+                HealthAccess.setEnabled(this, false)
+            } else {
+                val status = LegacyHealthAccess.status(this)
+                if (status["available"] != true) {
+                    result.success(status)
+                    return@legacyCall
+                }
+                val requested = HealthAccess.permissions.toSet()
+                if (!LegacyHealthAccess.grants(this).containsAll(requested)) {
+                    if (permissionResult != null) {
+                        result.error("permission_pending", "Another permission request is open", null)
+                        return@legacyCall
+                    }
+                    val intent = LegacyHealthAccess.permissionContract.createIntent(this, requested)
+                    permissionResult = result
+                    try {
+                        startActivityForResult(intent, LEGACY_HEALTH_REQUEST)
+                    } catch (error: ActivityNotFoundException) {
+                        permissionResult = null
+                        throw error
+                    }
+                    return@legacyCall
+                }
+                HealthAccess.setEnabled(this, true)
+            }
+            result.success(LegacyHealthAccess.status(this))
+        }
+    }
+
+    @Deprecated("Handled for the Android 13 Health Connect provider")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != LEGACY_HEALTH_REQUEST || Build.VERSION.SDK_INT < 28) return
+        val pending = permissionResult ?: return
+        permissionResult = null
+        legacyCall(pending) {
+            val granted = LegacyHealthAccess.grants(this)
+            HealthAccess.setEnabled(this, granted.any { it in HealthAccess.permissions })
+            pending.success(LegacyHealthAccess.status(this))
         }
     }
 
@@ -133,5 +235,6 @@ class MainActivity : FlutterActivity() {
         const val HEALTH_REQUEST = 41
         const val REMINDER_REQUEST = 42
         const val SUMMARY_STEPS_REQUEST = 43
+        const val LEGACY_HEALTH_REQUEST = 44
     }
 }

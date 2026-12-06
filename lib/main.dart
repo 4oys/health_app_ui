@@ -1089,6 +1089,14 @@ class _AppShellState extends State<AppShell> {
             healthConnected: _healthStatus['connected'] == true,
             healthAvailable: _healthStatus['available'] == true,
             healthPartial: _healthStatus['partial'] == true,
+            healthInstallRequired: _healthStatus['installRequired'] == true,
+            onInstallHealth: () async {
+              try {
+                await DeviceServices.openHealthConnectStore();
+              } catch (_) {
+                if (mounted) _deviceMessage('Не удалось открыть Google Play.');
+              }
+            },
             reminders: _reminders,
             onHealthChanged: _changingDeviceSettings
                 ? null

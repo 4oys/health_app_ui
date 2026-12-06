@@ -19,6 +19,8 @@ class ProfileSettingsScreen extends StatelessWidget {
     required this.healthConnected,
     required this.healthAvailable,
     required this.healthPartial,
+    required this.healthInstallRequired,
+    required this.onInstallHealth,
     required this.reminders,
     required this.onHealthChanged,
     required this.onRemindersChanged,
@@ -31,6 +33,8 @@ class ProfileSettingsScreen extends StatelessWidget {
   final bool healthConnected;
   final bool healthAvailable;
   final bool healthPartial;
+  final bool healthInstallRequired;
+  final VoidCallback onInstallHealth;
   final bool reminders;
   final ValueChanged<bool>? onHealthChanged;
   final ValueChanged<bool>? onRemindersChanged;
@@ -65,19 +69,28 @@ class ProfileSettingsScreen extends StatelessWidget {
                     onThemeChanged(selection.single),
               ),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Health Connect'),
-              subtitle: Text(
-                !healthAvailable
-                    ? 'Доступно на Android 14 и новее'
-                    : healthPartial
-                    ? 'Часть показателей разрешена'
-                    : 'Шаги, пульс, фазы сна и активные калории',
+            if (healthInstallRequired)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Health Connect'),
+                subtitle: const Text('Установить или обновить в Google Play'),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: onInstallHealth,
+              )
+            else
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Health Connect'),
+                subtitle: Text(
+                  !healthAvailable
+                      ? 'Недоступно на этом устройстве'
+                      : healthPartial
+                      ? 'Часть показателей разрешена'
+                      : 'Шаги, пульс, фазы сна и активные калории',
+                ),
+                value: healthConnected,
+                onChanged: healthAvailable ? onHealthChanged : null,
               ),
-              value: healthConnected,
-              onChanged: healthAvailable ? onHealthChanged : null,
-            ),
             Row(
               children: [
                 Expanded(

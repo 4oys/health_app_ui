@@ -50,6 +50,9 @@ internal object HealthAccess {
 
     private fun preferences(context: Context) = context.getSharedPreferences("anvia_device", Context.MODE_PRIVATE)
 
+    fun isEnabled(context: Context): Boolean =
+        preferences(context).getBoolean("health_enabled", false)
+
     fun setEnabled(context: Context, value: Boolean) {
         preferences(context).edit().putBoolean("health_enabled", value).apply()
     }

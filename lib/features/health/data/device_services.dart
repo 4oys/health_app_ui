@@ -31,6 +31,9 @@ class DeviceServices {
         {};
   }
 
+  static Future<void> openHealthConnectStore() =>
+      _channel.invokeMethod<void>('openHealthConnectStore');
+
   static Future<DailyDeviceHealth> readHealth(DateTime date) async {
     if (!_isAndroid) return const DailyDeviceHealth();
     final start = DateTime(date.year, date.month, date.day);
