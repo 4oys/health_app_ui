@@ -12,7 +12,7 @@ import 'features/health/data/device_services.dart';
 import 'features/health/domain/calculations.dart';
 import 'features/health/domain/models.dart';
 import 'features/health/presentation/analytics_screen.dart';
-import 'features/help/presentation/help_screen.dart';
+import 'features/profile/presentation/profile_settings_screen.dart';
 
 void main() {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -658,6 +658,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int tab = 0;
+  bool _settingsOpen = false;
   DateTime _today = DateUtils.dateOnly(DateTime.now());
   DateTime? _selectedDate;
   Timer? _midnightTimer;
@@ -892,229 +893,228 @@ class _AppShellState extends State<AppShell> {
 
   UserProfile get user => widget.user;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      backgroundColor: context.colors.background,
-      leading: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Image.asset('assets/logo.png'),
-      ),
-      titleSpacing: 0,
-      title: Row(
-        children: [
-          const Text(
-            'ANVIA',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            height: 22,
-            child: VerticalDivider(width: 1, color: context.colors.cardOutline),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              ['Главная', 'Дневник', 'Аналитика', 'Профиль'][tab],
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) => PopScope<void>(
+    canPop: !_settingsOpen,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _settingsOpen) setState(() => _settingsOpen = false);
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        backgroundColor: context.colors.background,
+        leading: _settingsOpen
+            ? BackButton(onPressed: () => setState(() => _settingsOpen = false))
+            : Padding(
+                padding: const EdgeInsets.all(10),
+                child: Image.asset('assets/logo.png'),
+              ),
+        titleSpacing: _settingsOpen ? null : 0,
+        title: _settingsOpen
+            ? const Text('Настройки')
+            : Row(
+                children: [
+                  const Text(
+                    'ANVIA',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    height: 22,
+                    child: VerticalDivider(
+                      width: 1,
+                      color: context.colors.cardOutline,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      ['Главная', 'Дневник', 'Аналитика', 'Профиль'][tab],
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+        actions: [
+          if (!_settingsOpen && tab != 3)
+            IconButton(
+              tooltip: 'Выбрать дату',
+              icon: Icon(
+                Icons.calendar_today_outlined,
+                color: context.colors.green,
+              ),
+              onPressed: () async {
+                final selected = await showDatePicker(
+                  context: context,
+                  initialDate: date,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime.now(),
+                  locale: const Locale('ru'),
+                );
+                if (mounted && selected != null) _selectDate(selected);
+              },
             ),
+          if (!_settingsOpen && tab != 3)
+            IconButton(
+              tooltip: 'Профиль',
+              icon: Icon(Icons.person_outline, color: context.colors.green),
+              onPressed: () => setState(() => tab = 3),
+            ),
+          if (!_settingsOpen && tab == 3)
+            IconButton(
+              tooltip: 'Настройки',
+              icon: Icon(Icons.settings_outlined, color: context.colors.green),
+              onPressed: () => setState(() => _settingsOpen = true),
+            ),
+        ],
+      ),
+      body: IndexedStack(
+        index: _settingsOpen ? 4 : tab,
+        children: [
+          DashboardScreen(
+            user: user,
+            entries: entries
+                .where((entry) => DateUtils.isSameDay(entry.date, date))
+                .toList(),
+            activity: _deviceHealth,
+            healthConnected: _healthStatus['connected'] == true,
+            healthSyncEnabled: _healthStatus['enabled'] == true,
+            date: date,
+            waterMl: _waterForDay(date),
+            lastWaterAdditionMl:
+                widget.water[LocalHealthStore.dayKey(date)]?.lastAddedMl,
+            waterGoalMl: widget.waterGoalMl,
+            onWaterGoalChanged: (goalMl) => write(() async {
+              await widget.store.saveWaterGoal(goalMl);
+              if (mounted) widget.onWaterGoalChanged(goalMl);
+            }),
+            onAddWater: (amountMl) => changeWater(additionMl: amountMl),
+            onUndoWater: changeWater,
+          ),
+          DiaryScreen(
+            history: entries,
+            entries: entries
+                .where((entry) => DateUtils.isSameDay(entry.date, date))
+                .toList(),
+            catalog: _catalog,
+            date: date,
+            onDateSelected: _selectDate,
+            plannedMeals: widget.templates.forDate(date),
+            onAddEntries: (items) => write(() async {
+              await widget.store.addEntries(items);
+              entries.addAll(items);
+            }),
+            onDeleteMeal: (day, meal) => write(() async {
+              await widget.store.deleteMeal(day, meal);
+              entries.removeWhere(
+                (entry) =>
+                    DateUtils.isSameDay(entry.date, day) && entry.meal == meal,
+              );
+            }),
+            onDeleteEntry: (entry) => write(() async {
+              await widget.store.deleteEntry(entry);
+              entries.removeWhere(
+                (item) =>
+                    item.id == entry.id &&
+                    DateUtils.isSameDay(item.date, entry.date),
+              );
+            }),
+            onEditPortion: (entry, grams) => write(() async {
+              final index = entries.indexWhere(
+                (item) =>
+                    item.id == entry.id &&
+                    DateUtils.isSameDay(item.date, entry.date),
+              );
+              if (index < 0) throw StateError('Запись порции не найдена');
+              await widget.store.updatePortion(entry, grams);
+              entries[index] = entries[index].withGrams(grams);
+            }),
+          ),
+          AnalyticsScreen(
+            user: user,
+            weights: _weights,
+            entries: entries,
+            waterForDay: _waterForDay,
+            waterGoalMl: widget.waterGoalMl,
+            date: date,
+            sleepStages: _deviceHealth.sleepStages,
+            onRecordWeight: _recordWeight,
+          ),
+          ProfileScreen(user: user, onEdit: editProfile),
+          ProfileSettingsScreen(
+            onExit: signOut,
+            onTemplates: editTemplates,
+            themeMode: widget.themeMode,
+            onThemeChanged: (value) => write(() async {
+              await widget.store.saveThemeMode(value.name);
+              await DeviceServices.setLaunchDarkMode(value == ThemeMode.dark);
+              if (mounted) widget.onThemeChanged(value);
+            }),
+            healthConnected: _healthStatus['connected'] == true,
+            healthAvailable: _healthStatus['available'] == true,
+            healthPartial: _healthStatus['partial'] == true,
+            reminders: _reminders,
+            onHealthChanged: _changingDeviceSettings
+                ? null
+                : (value) => _changeDeviceSetting(
+                    () => _refreshDeviceData(enable: value),
+                  ),
+            onRemindersChanged: _changingDeviceSettings
+                ? null
+                : (value) =>
+                      _changeDeviceSetting(() => _loadReminders(enable: value)),
           ),
         ],
       ),
-      actions: [
-        if (tab != 3)
-          IconButton(
-            tooltip: 'Выбрать дату',
-            icon: Icon(
-              Icons.calendar_today_outlined,
-              color: context.colors.green,
-            ),
-            onPressed: () async {
-              final selected = await showDatePicker(
-                context: context,
-                initialDate: date,
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now(),
-                locale: const Locale('ru'),
-              );
-              if (mounted && selected != null) _selectDate(selected);
-            },
-          ),
-        if (tab != 3)
-          IconButton(
-            tooltip: 'Профиль',
-            icon: Icon(Icons.person_outline, color: context.colors.green),
-            onPressed: () => setState(() => tab = 3),
-          ),
-      ],
-    ),
-    body: IndexedStack(
-      index: tab,
-      children: [
-        DashboardScreen(
-          user: user,
-          entries: entries
-              .where((entry) => DateUtils.isSameDay(entry.date, date))
-              .toList(),
-          activity: _deviceHealth,
-          healthConnected: _healthStatus['connected'] == true,
-          healthSyncEnabled: _healthStatus['enabled'] == true,
-          date: date,
-          waterMl: _waterForDay(date),
-          lastWaterAdditionMl:
-              widget.water[LocalHealthStore.dayKey(date)]?.lastAddedMl,
-          waterGoalMl: widget.waterGoalMl,
-          onWaterGoalChanged: (goalMl) => write(() async {
-            await widget.store.saveWaterGoal(goalMl);
-            if (mounted) widget.onWaterGoalChanged(goalMl);
-          }),
-          onAddWater: (amountMl) => changeWater(additionMl: amountMl),
-          onUndoWater: changeWater,
-        ),
-        DiaryScreen(
-          history: entries,
-          entries: entries
-              .where((entry) => DateUtils.isSameDay(entry.date, date))
-              .toList(),
-          catalog: _catalog,
-          date: date,
-          onDateSelected: _selectDate,
-          plannedMeals: widget.templates.forDate(date),
-          onAddEntries: (items) => write(() async {
-            await widget.store.addEntries(items);
-            entries.addAll(items);
-          }),
-          onDeleteMeal: (day, meal) => write(() async {
-            await widget.store.deleteMeal(day, meal);
-            entries.removeWhere(
-              (entry) =>
-                  DateUtils.isSameDay(entry.date, day) && entry.meal == meal,
-            );
-          }),
-          onDeleteEntry: (entry) => write(() async {
-            await widget.store.deleteEntry(entry);
-            entries.removeWhere(
-              (item) =>
-                  item.id == entry.id &&
-                  DateUtils.isSameDay(item.date, entry.date),
-            );
-          }),
-          onEditPortion: (entry, grams) => write(() async {
-            final index = entries.indexWhere(
-              (item) =>
-                  item.id == entry.id &&
-                  DateUtils.isSameDay(item.date, entry.date),
-            );
-            if (index < 0) throw StateError('Запись порции не найдена');
-            await widget.store.updatePortion(entry, grams);
-            entries[index] = entries[index].withGrams(grams);
-          }),
-        ),
-        AnalyticsScreen(
-          user: user,
-          weights: _weights,
-          entries: entries,
-          waterForDay: _waterForDay,
-          waterGoalMl: widget.waterGoalMl,
-          date: date,
-          sleepStages: _deviceHealth.sleepStages,
-          onRecordWeight: _recordWeight,
-        ),
-        ProfileScreen(
-          user: user,
-          onExit: signOut,
-          onEdit: editProfile,
-          onTemplates: editTemplates,
-          themeMode: widget.themeMode,
-          onThemeChanged: (value) => write(() async {
-            await widget.store.saveThemeMode(value.name);
-            await DeviceServices.setLaunchDarkMode(value == ThemeMode.dark);
-            if (mounted) widget.onThemeChanged(value);
-          }),
-          healthConnected: _healthStatus['connected'] == true,
-          healthAvailable: _healthStatus['available'] == true,
-          healthPartial: _healthStatus['partial'] == true,
-          reminders: _reminders,
-          onHealthChanged: _changingDeviceSettings
-              ? null
-              : (value) => _changeDeviceSetting(
-                  () => _refreshDeviceData(enable: value),
+      bottomNavigationBar: _settingsOpen
+          ? null
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: context.colors.cardOutline),
                 ),
-          onRemindersChanged: _changingDeviceSettings
-              ? null
-              : (value) =>
-                    _changeDeviceSetting(() => _loadReminders(enable: value)),
-        ),
-      ],
-    ),
-    bottomNavigationBar: DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: context.colors.cardOutline)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.only(top: 1),
-        child: NavigationBar(
-          height: 68,
-          backgroundColor: context.colors.field,
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: context.colors.mint,
-          selectedIndex: tab,
-          onDestinationSelected: (value) => setState(() => tab = value),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.monitor_heart_outlined),
-              label: 'Главная',
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: NavigationBar(
+                  height: 68,
+                  backgroundColor: context.colors.field,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: context.colors.mint,
+                  selectedIndex: tab,
+                  onDestinationSelected: (value) => setState(() => tab = value),
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.monitor_heart_outlined),
+                      label: 'Главная',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.restaurant_outlined),
+                      label: 'Дневник',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.analytics_outlined),
+                      label: 'Аналитика',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.account_circle_outlined),
+                      label: 'Профиль',
+                    ),
+                  ],
+                ),
+              ),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.restaurant_outlined),
-              label: 'Дневник',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.analytics_outlined),
-              label: 'Аналитика',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.account_circle_outlined),
-              label: 'Профиль',
-            ),
-          ],
-        ),
-      ),
     ),
   );
 }
 
-String _themeLabel(ThemeMode mode) =>
-    mode == ThemeMode.light ? 'Светлая' : 'Тёмная';
-
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({
-    super.key,
-    required this.user,
-    required this.onExit,
-    required this.onEdit,
-    required this.onTemplates,
-    required this.themeMode,
-    required this.onThemeChanged,
-    required this.healthConnected,
-    required this.healthAvailable,
-    required this.healthPartial,
-    required this.reminders,
-    required this.onHealthChanged,
-    required this.onRemindersChanged,
-  });
-  final VoidCallback onEdit;
-  final VoidCallback onTemplates;
-  final ThemeMode themeMode;
-  final ValueChanged<ThemeMode> onThemeChanged;
+  const ProfileScreen({super.key, required this.user, required this.onEdit});
+
   final UserProfile user;
-  final VoidCallback onExit;
-  final bool healthConnected;
-  final bool healthAvailable;
-  final bool healthPartial;
-  final bool reminders;
-  final ValueChanged<bool>? onHealthChanged;
-  final ValueChanged<bool>? onRemindersChanged;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -1288,97 +1288,6 @@ class ProfileScreen extends StatelessWidget {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-        AppCard(
-          child: Column(
-            children: [
-              Semantics(
-                container: true,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.palette_outlined),
-                  title: const Text('Тема'),
-                  subtitle: Text(_themeLabel(themeMode)),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    final mode = await showDialog<ThemeMode>(
-                      context: context,
-                      builder: (context) => SimpleDialog(
-                        title: const Text('Тема'),
-                        children: [
-                          for (final option in [
-                            ThemeMode.light,
-                            ThemeMode.dark,
-                          ])
-                            SimpleDialogOption(
-                              onPressed: () => Navigator.pop(context, option),
-                              child: Row(
-                                children: [
-                                  Expanded(child: Text(_themeLabel(option))),
-                                  if (option == themeMode)
-                                    const Icon(Icons.check),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    );
-                    if (context.mounted && mode != null && mode != themeMode) {
-                      onThemeChanged(mode);
-                    }
-                  },
-                ),
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Health Connect'),
-                subtitle: Text(
-                  !healthAvailable
-                      ? 'Доступно на Android 14 и новее'
-                      : healthPartial
-                      ? 'Часть показателей разрешена'
-                      : 'Шаги, пульс, фазы сна и активные калории',
-                ),
-                value: healthConnected,
-                onChanged: healthAvailable ? onHealthChanged : null,
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Напоминания'),
-                subtitle: const Text(
-                  'Вес около 08:00, вода около 11:00 и 16:00',
-                ),
-                value: reminders,
-                onChanged: DeviceServices.supportsReminders
-                    ? onRemindersChanged
-                    : null,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        OutlinedButton.icon(
-          onPressed: onTemplates,
-          icon: const Icon(Icons.calendar_view_week),
-          label: const Text('Шаблоны приёмов пищи'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () {
-            Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const HelpScreen()));
-          },
-          icon: const Icon(Icons.help_outline),
-          label: const Text('Помощь и вопросы'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: onExit,
-          icon: const Icon(Icons.logout),
-          label: const Text('Выйти из аккаунта'),
         ),
       ],
     );
