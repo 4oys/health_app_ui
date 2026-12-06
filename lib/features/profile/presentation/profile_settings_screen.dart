@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme.dart';
 import '../../health/data/device_services.dart';
 import '../../help/presentation/help_screen.dart';
+import 'daily_summary_screen.dart';
 import 'reminder_settings_screen.dart';
 
 String _themeLabel(ThemeMode mode) =>
@@ -94,6 +95,19 @@ class ProfileSettingsScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => ReminderSettingsScreen(enabled: reminders),
+                  ),
+                ),
+              ),
+            if (DeviceServices.supportsDailySummary)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Итоги дня'),
+                subtitle: const Text('Уведомление о дневных целях'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        DailySummaryScreen(notificationsEnabled: reminders),
                   ),
                 ),
               ),

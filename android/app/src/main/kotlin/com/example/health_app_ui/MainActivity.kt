@@ -36,6 +36,25 @@ class MainActivity : FlutterActivity() {
                         result.success(emptyMap<String, Any>())
                     }
                 }
+                "dailySummarySettings" -> result.success(DailySummary.settings(this))
+                "saveDailySummarySettings" -> {
+                    val enabled = call.argument<Boolean>("enabled") == true
+                    val hour = call.argument<Int>("hour")
+                    val minute = call.argument<Int>("minute")
+                    if (hour == null || hour !in 0..23 || minute == null || minute !in 0..59) {
+                        result.error("invalid_time", "Invalid summary time", null)
+                    } else {
+                        DailySummary.save(this, enabled, hour, minute)
+                        result.success(null)
+                    }
+                }
+                "allowSummarySteps" -> {
+                    if (HealthAccess.summaryStepsGranted(this)) result.success(true)
+                    else if (!HealthAccess.canRequestSummarySteps(this)) result.success(false)
+                    else askPermissions(
+                        arrayOf(HealthAccess.BACKGROUND), SUMMARY_STEPS_REQUEST, result
+                    )
+                }
                 "reminderSchedule" -> result.success(Reminders.schedule(this))
                 "saveReminderSchedule" -> {
                     if (Reminders.saveSchedule(this, call.argument("entries"))) result.success(null)
@@ -98,6 +117,10 @@ class MainActivity : FlutterActivity() {
                 })
                 pending.success(HealthAccess.status(this))
             }
+            SUMMARY_STEPS_REQUEST -> {
+                permissionResult = null
+                pending.success(HealthAccess.summaryStepsGranted(this))
+            }
             REMINDER_REQUEST -> {
                 permissionResult = null
                 Reminders.setEnabled(this, Reminders.canNotify(this))
@@ -109,5 +132,6 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val HEALTH_REQUEST = 41
         const val REMINDER_REQUEST = 42
+        const val SUMMARY_STEPS_REQUEST = 43
     }
 }

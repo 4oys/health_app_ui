@@ -55,6 +55,34 @@ class DeviceServices {
     );
   }
 
+  static bool get supportsDailySummary => _isAndroid;
+
+  static Future<DailySummarySettings> loadDailySummary() async {
+    final data = (await _channel.invokeMapMethod<String, Object>(
+      'dailySummarySettings',
+    ))!;
+    return (
+      enabled: data['enabled'] as bool,
+      hour: data['hour'] as int,
+      minute: data['minute'] as int,
+      canRequestSteps: data['canRequestSteps'] as bool,
+      stepsGranted: data['stepsGranted'] as bool,
+    );
+  }
+
+  static Future<void> saveDailySummary({
+    required bool enabled,
+    required int hour,
+    required int minute,
+  }) => _channel.invokeMethod<void>('saveDailySummarySettings', {
+    'enabled': enabled,
+    'hour': hour,
+    'minute': minute,
+  });
+
+  static Future<bool> allowSummarySteps() async =>
+      await _channel.invokeMethod<bool>('allowSummarySteps') ?? false;
+
   static Future<List<ReminderSchedule>> loadReminderSchedule() async {
     final entries = await _channel.invokeListMethod<Map>('reminderSchedule');
     return [
@@ -125,3 +153,11 @@ class ReminderSchedule {
   final int minute;
   final Set<int> days;
 }
+
+typedef DailySummarySettings = ({
+  bool enabled,
+  int hour,
+  int minute,
+  bool canRequestSteps,
+  bool stepsGranted,
+});

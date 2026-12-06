@@ -82,6 +82,28 @@ internal object Reminders {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val manager = context.getSystemService(NotificationManager::class.java)
         val enabled = enabled(context)
+        if (onlyId == null || onlyId == DailySummary.ID) {
+            val intent = alarmIntent(context, DailySummary.ID)
+            val summary = DailySummary.time(context)
+            if (enabled && summary != null) {
+                val (hour, minute) = summary
+                val next = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) {
+                        add(Calendar.DAY_OF_YEAR, 1)
+                        set(Calendar.HOUR_OF_DAY, hour)
+                        set(Calendar.MINUTE, minute)
+                    }
+                }
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, intent)
+            } else {
+                alarms.cancel(intent)
+                manager.cancel(DailySummary.ID)
+            }
+        }
         val reminders = schedule(context)
         for (id in 1..MAX_REMINDERS) {
             if (onlyId != null && id != onlyId) continue
@@ -119,6 +141,11 @@ internal object Reminders {
         val reminder = schedule(context).getOrNull(id - 1) ?: return
         val title = reminder["title"] as? String
             ?: if (reminder["type"] == "water") "Пить воду" else "Записать вес"
+        notify(context, id, title)
+    }
+
+    fun notify(context: Context, id: Int, title: String, text: String? = null) {
+        if (!enabled(context)) return
         val openApp = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -127,6 +154,11 @@ internal object Reminders {
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL)
             else Notification.Builder(context)
+        if (text != null) {
+            builder.setContentText(text.replace("\n", " · "))
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+        }
         val notification = builder.setContentTitle(title)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentIntent(openApp)
@@ -143,7 +175,11 @@ internal object Reminders {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("reminder", 0)
-        if (id != 0) Reminders.deliver(context, id)
+        if (id == DailySummary.ID) {
+            DailySummary.deliver(context, goAsync())
+        } else if (id != 0) {
+            Reminders.deliver(context, id)
+        }
         Reminders.reschedule(context, id.takeIf { it != 0 })
     }
 }

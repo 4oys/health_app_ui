@@ -27,6 +27,15 @@ import java.time.Instant
 import kotlin.math.roundToInt
 
 internal object HealthAccess {
+    const val BACKGROUND = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+
+    fun canRequestSummarySteps(context: Context): Boolean =
+        available(context) && preferences(context).getBoolean("health_enabled", false) &&
+            granted(context, STEPS)
+
+    fun summaryStepsGranted(context: Context): Boolean =
+        canRequestSummarySteps(context) && granted(context, BACKGROUND)
+
     private const val STEPS = "android.permission.health.READ_STEPS"
     private const val HEART = "android.permission.health.READ_HEART_RATE"
     private const val SLEEP = "android.permission.health.READ_SLEEP"
@@ -58,13 +67,16 @@ internal object HealthAccess {
     }
 
     @TargetApi(34)
-    fun read(context: Context, startMillis: Long, endMillis: Long, result: MethodChannel.Result) {
+    fun read(
+        context: Context, startMillis: Long, endMillis: Long, result: MethodChannel.Result,
+        stepsOnly: Boolean = false,
+    ) {
         val client = context.getSystemService(HealthConnectManager::class.java)
         if (client == null || status(context)["connected"] != true) {
             result.success(emptyMap<String, Any>())
             return
         }
-        val allowed = permissions.filter { granted(context, it) }
+        val allowed = (if (stepsOnly) listOf(STEPS) else permissions).filter { granted(context, it) }
         if (allowed.isEmpty()) {
             result.success(emptyMap<String, Any>())
             return

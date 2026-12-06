@@ -1,0 +1,133 @@
+package com.example.health_app_ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import io.flutter.plugin.common.MethodChannel
+import java.util.Calendar
+
+internal object DailySummary {
+    const val ID = 9
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences("anvia_device", Context.MODE_PRIVATE)
+
+    fun settings(context: Context): Map<String, Any> = mapOf(
+        "enabled" to prefs(context).getBoolean("daily_summary_enabled", false),
+        "hour" to prefs(context).getInt("daily_summary_hour", 21),
+        "minute" to prefs(context).getInt("daily_summary_minute", 0),
+        "canRequestSteps" to HealthAccess.canRequestSummarySteps(context),
+        "stepsGranted" to HealthAccess.summaryStepsGranted(context),
+    )
+
+    fun time(context: Context): Pair<Int, Int>? {
+        val preferences = prefs(context)
+        if (!preferences.getBoolean("daily_summary_enabled", false)) return null
+        return preferences.getInt("daily_summary_hour", 21) to
+            preferences.getInt("daily_summary_minute", 0)
+    }
+
+    fun save(context: Context, enabled: Boolean, hour: Int, minute: Int) {
+        prefs(context).edit()
+            .putBoolean("daily_summary_enabled", enabled)
+            .putInt("daily_summary_hour", hour)
+            .putInt("daily_summary_minute", minute)
+            .apply()
+        Reminders.reschedule(context, ID)
+    }
+
+    fun deliver(context: Context, pending: BroadcastReceiver.PendingResult) {
+        if (!Reminders.enabled(context) || time(context) == null) {
+            pending.finish()
+            return
+        }
+        val now = Calendar.getInstance()
+        val totals = loadTotals(context, now)
+        if (totals == null) {
+            pending.finish()
+            return
+        }
+
+        val handler = Handler(Looper.getMainLooper())
+        var finished = false
+        fun complete(steps: Int?) {
+            if (finished) return
+            finished = true
+            handler.removeCallbacksAndMessages(null)
+            try {
+                if (time(context) != null) {
+                    val stepLine = steps?.let { goalLine("Шаги", it, 10_000, "шагов") }
+                        ?: "Шаги: нет данных"
+                    Reminders.notify(context, ID, "Итоги дня", (totals + stepLine).joinToString("\n"))
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+
+        if (Build.VERSION.SDK_INT < 34 || !HealthAccess.summaryStepsGranted(context)) {
+            complete(null)
+            return
+        }
+        val start = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        handler.postDelayed({ complete(null) }, 4000)
+        try {
+            HealthAccess.read(context, start.timeInMillis, now.timeInMillis, object : MethodChannel.Result {
+                override fun success(result: Any?) =
+                    complete(((result as? Map<*, *>)?.get("steps") as? Number)?.toInt())
+                override fun error(code: String, message: String?, details: Any?) = complete(null)
+                override fun notImplemented() = complete(null)
+            }, stepsOnly = true)
+        } catch (_: RuntimeException) {
+            complete(null)
+        }
+    }
+
+    private fun loadTotals(context: Context, day: Calendar): List<String>? {
+        val dbFile = context.getDatabasePath("anvia_local.db")
+        if (!dbFile.isFile) return null
+        val date = "%04d-%02d-%02d".format(
+            java.util.Locale.ROOT,
+            day.get(Calendar.YEAR), day.get(Calendar.MONTH) + 1, day.get(Calendar.DAY_OF_MONTH),
+        )
+        return try {
+            SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery(
+                    """
+                    SELECT calories,
+                      COALESCE((SELECT ROUND(SUM(kcal * grams / 100.0)) FROM food_entries WHERE day = ?), 0),
+                      COALESCE((SELECT goal_ml FROM water_settings WHERE id = 1), 2000),
+                      COALESCE((SELECT volume FROM water WHERE day = ?), 0)
+                    FROM profile WHERE id = 1 AND active = 1
+                    """.trimIndent(),
+                    arrayOf(date, date),
+                ).use { cursor ->
+                    if (!cursor.moveToFirst()) null else listOf(
+                        goalLine("Калории", cursor.getInt(1), cursor.getInt(0), "ккал"),
+                        goalLine("Вода", cursor.getInt(3), cursor.getInt(2), "мл"),
+                    )
+                }
+            }
+        } catch (error: SQLiteException) {
+            Log.w("AnviaDailySummary", "Could not read daily goals", error)
+            null
+        }
+    }
+
+    private fun goalLine(label: String, value: Int, goal: Int, unit: String): String =
+        when {
+            goal <= 0 -> "$label: цель не задана"
+            value >= goal -> "$label: цель выполнена"
+            else -> "$label: осталось ${goal - value} $unit"
+        }
+}
