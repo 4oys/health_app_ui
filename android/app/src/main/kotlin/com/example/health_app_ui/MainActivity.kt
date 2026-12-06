@@ -121,7 +121,8 @@ class MainActivity : FlutterActivity() {
 
     private fun readHealth(start: Long, end: Long, result: MethodChannel.Result) {
         fun withPhoneSteps(health: Map<String, Any>) {
-            if (health["steps"] != null) {
+            val stepsFromHealthConnect = (health["steps"] as? Number)?.toInt()
+            if ((stepsFromHealthConnect ?: 0) > 0 || !PhoneSteps.enabled(this)) {
                 result.success(health)
             } else {
                 PhoneSteps.read(this, start, minOf(end, System.currentTimeMillis())) { steps ->

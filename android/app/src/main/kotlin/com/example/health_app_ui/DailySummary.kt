@@ -91,20 +91,24 @@ internal object DailySummary {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
+        // A provider can publish the current count as a record covering the entire day.
+        val nextMidnight = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
         var sourceResolved = false
         fun resolveSteps(steps: Int?) {
             if (sourceResolved) return
             sourceResolved = true
             handler.removeCallbacksAndMessages(null)
-            if (steps != null || !PhoneSteps.enabled(context)) {
+            if ((steps != null && steps > 0) || !PhoneSteps.enabled(context)) {
                 complete(steps)
                 return
             }
-            handler.postDelayed({ complete(null) }, 3000)
+            handler.postDelayed({ complete(steps) }, 4000)
             try {
-                PhoneSteps.read(context, start.timeInMillis, now.timeInMillis, ::complete)
+                PhoneSteps.read(context, start.timeInMillis, now.timeInMillis) { localSteps ->
+                    complete(localSteps ?: steps)
+                }
             } catch (_: RuntimeException) {
-                complete(null)
+                complete(steps)
             }
         }
         if (Build.VERSION.SDK_INT in 28..33) {
@@ -114,7 +118,7 @@ internal object DailySummary {
                     steps = withTimeoutOrNull(4000) {
                         LegacyHealthAccess.readSummarySteps(
                             context, Instant.ofEpochMilli(start.timeInMillis),
-                            Instant.ofEpochMilli(now.timeInMillis),
+                            Instant.ofEpochMilli(nextMidnight.timeInMillis),
                         )
                     }
                 } catch (error: CancellationException) {
@@ -133,7 +137,7 @@ internal object DailySummary {
         }
         handler.postDelayed({ resolveSteps(null) }, 4000)
         try {
-            HealthAccess.read(context, start.timeInMillis, now.timeInMillis, object : MethodChannel.Result {
+            HealthAccess.read(context, start.timeInMillis, nextMidnight.timeInMillis, object : MethodChannel.Result {
                 override fun success(result: Any?) =
                     resolveSteps(((result as? Map<*, *>)?.get("steps") as? Number)?.toInt())
                 override fun error(code: String, message: String?, details: Any?) = resolveSteps(null)
