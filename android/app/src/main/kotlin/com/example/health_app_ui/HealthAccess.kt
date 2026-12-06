@@ -17,6 +17,7 @@ import android.health.connect.datatypes.HeartRateRecord
 import android.health.connect.datatypes.IntervalRecord
 import android.health.connect.datatypes.SleepSessionRecord
 import android.health.connect.datatypes.StepsRecord
+import android.health.connect.datatypes.TotalCaloriesBurnedRecord
 import android.health.connect.datatypes.units.Energy
 import android.os.Build
 import android.os.Bundle
@@ -40,7 +41,8 @@ internal object HealthAccess {
     private const val HEART = "android.permission.health.READ_HEART_RATE"
     private const val SLEEP = "android.permission.health.READ_SLEEP"
     private const val ENERGY = "android.permission.health.READ_ACTIVE_CALORIES_BURNED"
-    val permissions = listOf(STEPS, HEART, SLEEP, ENERGY)
+    const val TOTAL_ENERGY = "android.permission.health.READ_TOTAL_CALORIES_BURNED"
+    val permissions = listOf(STEPS, HEART, SLEEP, ENERGY, TOTAL_ENERGY)
 
     fun available(context: Context): Boolean =
         Build.VERSION.SDK_INT >= 34 && context.getSystemService(HealthConnectManager::class.java) != null
@@ -183,6 +185,20 @@ internal object HealthAccess {
                 }
             })
         }
+        readGranted(TOTAL_ENERGY) {
+            val metric = TotalCaloriesBurnedRecord.ENERGY_TOTAL
+            val request = AggregateRecordsRequest.Builder<Energy>(day).addAggregationType(metric).build()
+            client.aggregate(request, context.mainExecutor, callback<AggregateRecordsResponse<Energy>> {
+                val energy = it.get(metric)
+                if (energy != null) {
+                    values["totalBurnedCalories"] = (energy.inCalories / 1000).roundToInt()
+                } else {
+                    readSourceTotal(TotalCaloriesBurnedRecord::class.java, "totalBurnedCalories") { record ->
+                        record.energy.inCalories / 1000
+                    }
+                }
+            })
+        }
         readGranted(HEART) {
             val request = ReadRecordsRequestUsingFilters.Builder(HeartRateRecord::class.java)
                 .setTimeRangeFilter(day).setAscending(false).setPageSize(50).build()
@@ -222,7 +238,7 @@ class HealthPermissionsActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Доступ к данным здоровья")
             .setMessage(
-                "ANVIA считывает разрешённые шаги, пульс, фазы сна и активные калории из Health Connect " +
+                "ANVIA считывает разрешённые шаги, пульс, фазы сна и расход калорий из Health Connect " +
                     "для отображения в приложении. ANVIA не записывает данные в Health Connect " +
                     "и не отправляет эти показатели на сервер. С отдельного разрешения ANVIA читает шаги в фоне для «Итогов дня». Доступ можно отозвать в настройках Health Connect."
             )

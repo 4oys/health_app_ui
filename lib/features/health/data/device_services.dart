@@ -58,6 +58,7 @@ class DeviceServices {
       steps: (data['steps'] as num?)?.toInt(),
       heartRate: (data['heartRate'] as num?)?.toInt(),
       burnedCalories: (data['burnedCalories'] as num?)?.toInt(),
+      totalBurnedCalories: (data['totalBurnedCalories'] as num?)?.toInt(),
       readFailed: data['readFailed'] == true,
       sleepStages: {
         if (sleep != null)
@@ -139,6 +140,7 @@ class DailyDeviceHealth {
     this.steps,
     this.heartRate,
     this.burnedCalories,
+    this.totalBurnedCalories,
     this.readFailed = false,
     this.sleepStages = const {},
   });
@@ -146,6 +148,7 @@ class DailyDeviceHealth {
   final int? steps;
   final int? heartRate;
   final int? burnedCalories;
+  final int? totalBurnedCalories;
   final bool readFailed;
   final Map<String, int> sleepStages;
 }
