@@ -92,7 +92,7 @@ class ProfileSettingsScreen extends StatelessWidget {
                       ? 'Недоступно на этом устройстве'
                       : healthPartial
                       ? 'Часть показателей разрешена'
-                      : 'Шаги, пульс, фазы сна и расход калорий',
+                      : 'Шаги, пульс, фазы сна и активные калории',
                 ),
                 value: healthConnected,
                 onChanged: healthAvailable ? onHealthChanged : null,

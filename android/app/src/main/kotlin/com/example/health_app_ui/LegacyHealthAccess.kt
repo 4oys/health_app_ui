@@ -8,7 +8,6 @@ import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
-import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -93,11 +92,6 @@ internal object LegacyHealthAccess {
             val metric = ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL
             val result = client.aggregate(AggregateRequest(setOf(metric), day))
             result[metric]?.let { values["burnedCalories"] = it.inKilocalories.roundToInt() }
-        }
-        readGranted(HealthAccess.TOTAL_ENERGY) {
-            val metric = TotalCaloriesBurnedRecord.ENERGY_TOTAL
-            val result = client.aggregate(AggregateRequest(setOf(metric), day))
-            result[metric]?.let { values["totalBurnedCalories"] = it.inKilocalories.roundToInt() }
         }
         readGranted("android.permission.health.READ_HEART_RATE") {
             val result = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, day, ascendingOrder = false, pageSize = 50))

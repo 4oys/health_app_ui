@@ -170,16 +170,8 @@ class DashboardScreen extends StatelessWidget {
                   ),
                   Expanded(
                     child: _EnergyValue(
-                      value:
-                          (activity.totalBurnedCalories ??
-                                  activity.burnedCalories)
-                              ?.toString() ??
-                          '—',
-                      label:
-                          activity.totalBurnedCalories == null &&
-                              activity.burnedCalories != null
-                          ? 'Активные ккал'
-                          : 'Сожжено, ккал',
+                      value: activity.burnedCalories?.toString() ?? '—',
+                      label: 'Активные ккал',
                     ),
                   ),
                 ],
