@@ -145,13 +145,26 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        fun withSamsungSteps(health: Map<String, Any>) {
+            legacyCall(result) {
+                val steps = try {
+                    SamsungActivityCalories.readSteps(this, start, end)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+                if (steps == null) withPhoneSteps(health)
+                else result.success(health + ("steps" to steps))
+            }
+        }
         if (Build.VERSION.SDK_INT >= 34) {
             HealthAccess.read(this, start, end, object : MethodChannel.Result {
                 @Suppress("UNCHECKED_CAST")
-                override fun success(result: Any?) = withPhoneSteps(result as? Map<String, Any> ?: emptyMap())
+                override fun success(result: Any?) = withSamsungSteps(result as? Map<String, Any> ?: emptyMap())
                 override fun error(code: String, message: String?, details: Any?) =
-                    withPhoneSteps(mapOf("readFailed" to true))
-                override fun notImplemented() = withPhoneSteps(emptyMap())
+                    withSamsungSteps(mapOf("readFailed" to true))
+                override fun notImplemented() = withSamsungSteps(emptyMap())
             })
         } else if (Build.VERSION.SDK_INT >= 28) {
             legacyCall(result) {
@@ -162,7 +175,7 @@ class MainActivity : FlutterActivity() {
                 } catch (_: Exception) {
                     mapOf("readFailed" to true)
                 }
-                withPhoneSteps(health)
+                withSamsungSteps(health)
             }
         } else {
             result.success(emptyMap<String, Any>())

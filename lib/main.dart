@@ -751,7 +751,10 @@ class _AppShellState extends State<AppShell> {
       final samsungRead = samsungAvailable
           ? DeviceServices.readSamsungCalories(day)
           : Future<int?>.value();
-      final data = status['connected'] == true || phoneSteps['enabled'] == true
+      final data =
+          status['connected'] == true ||
+              phoneSteps['enabled'] == true ||
+              samsungAvailable
           ? await DeviceServices.readHealth(day)
           : const DailyDeviceHealth();
       final samsungCalories = await samsungRead;

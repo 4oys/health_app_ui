@@ -89,6 +89,17 @@ internal object DailySummary {
             }
         }
 
+        val samsungSteps = scope.async {
+            try {
+                SamsungActivityCalories.readSteps(context, start.timeInMillis, nextMidnight.timeInMillis)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("AnviaDailySummary", "Could not read Samsung steps", error)
+                null
+            }
+        }
+
         val handler = Handler(Looper.getMainLooper())
         var finished = false
         fun complete(steps: Int?) {
@@ -106,7 +117,7 @@ internal object DailySummary {
                         } else {
                             goalLine("Калории", totals.eatenCalories, target, "ккал")
                         }
-                        val stepLine = steps?.let { goalLine("Шаги", it, 10_000, "шагов") }
+                        val stepLine = (samsungSteps.await() ?: steps)?.let { goalLine("Шаги", it, 10_000, "шагов") }
                         val lines = listOfNotNull(calorieLine, totals.waterLine, stepLine)
                         Reminders.notify(context, ID, "Итоги дня", lines.joinToString("\n"))
                     }

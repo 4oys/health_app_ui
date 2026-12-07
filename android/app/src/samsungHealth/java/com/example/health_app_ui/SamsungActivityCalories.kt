@@ -27,12 +27,12 @@ internal object SamsungActivityCalories {
     }
 
     private val permissions by lazy {
-        setOf(Permission.of(DataTypes.ACTIVITY_SUMMARY, AccessType.READ))
+        setOf(Permission.of(DataTypes.ACTIVITY_SUMMARY, AccessType.READ), Permission.of(DataTypes.STEPS, AccessType.READ))
     }
 
     suspend fun connected(context: Context): Boolean =
         available(context) && HealthDataService.getStore(context.applicationContext)
-            .getGrantedPermissions(permissions).containsAll(permissions)
+            .getGrantedPermissions(permissions).contains(Permission.of(DataTypes.ACTIVITY_SUMMARY, AccessType.READ))
 
     suspend fun request(activity: Activity): Boolean {
         if (!available(activity)) return false
@@ -40,6 +40,21 @@ internal object SamsungActivityCalories {
         if (store.getGrantedPermissions(permissions).containsAll(permissions)) return true
         return store.requestPermissions(permissions, activity).containsAll(permissions)
     }
+
+    suspend fun readSteps(context: Context, start: Long, end: Long): Int? =
+        withTimeoutOrNull(4000) {
+            if (!available(context)) return@withTimeoutOrNull null
+            val store = HealthDataService.getStore(context.applicationContext)
+            val permission = setOf(Permission.of(DataTypes.STEPS, AccessType.READ))
+            if (!store.getGrantedPermissions(permission).containsAll(permission)) return@withTimeoutOrNull null
+            val zone = ZoneId.systemDefault()
+            val from = LocalDateTime.ofInstant(Instant.ofEpochMilli(start), zone)
+            val until = LocalDateTime.ofInstant(Instant.ofEpochMilli(minOf(end, System.currentTimeMillis())), zone)
+            if (!until.isAfter(from)) return@withTimeoutOrNull null
+            val request = DataType.StepsType.TOTAL.requestBuilder
+                .setLocalTimeFilter(LocalTimeFilter.of(from, until)).build()
+            store.aggregateData(request).dataList.firstOrNull()?.value?.toInt()
+        }
 
     suspend fun read(context: Context, start: Long, end: Long): Int? =
         withTimeoutOrNull(4000) {

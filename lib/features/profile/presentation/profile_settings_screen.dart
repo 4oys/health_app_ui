@@ -77,45 +77,54 @@ class ProfileSettingsScreen extends StatelessWidget {
                     onThemeChanged(selection.single),
               ),
             ),
-            if (healthInstallRequired)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Health Connect'),
-                subtitle: const Text('Установить или обновить в Google Play'),
-                trailing: const Icon(Icons.open_in_new),
-                onTap: onInstallHealth,
-              )
-            else
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Health Connect'),
-                subtitle: Text(
-                  !healthAvailable
-                      ? 'Недоступно на этом устройстве'
-                      : healthPartial
-                      ? 'Часть показателей разрешена'
-                      : 'Шаги, пульс, фазы сна и активные калории',
-                ),
-                value: healthConnected,
-                onChanged: healthAvailable ? onHealthChanged : null,
-              ),
-            if (onSamsungCalories != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Потраченные калории из Samsung Health'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onSamsungCalories,
-              ),
-            if (phoneStepsAvailable)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Шаги с телефона'),
-                subtitle: const Text(
-                  'Считать шаги, если их нет в Health Connect',
-                ),
-                value: phoneStepsEnabled,
-                onChanged: onPhoneStepsChanged,
-              ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Источники активности'),
+              children: [
+                if (healthInstallRequired)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Health Connect'),
+                    subtitle: const Text(
+                      'Установить или обновить в Google Play',
+                    ),
+                    trailing: const Icon(Icons.open_in_new),
+                    onTap: onInstallHealth,
+                  )
+                else
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Health Connect'),
+                    subtitle: Text(
+                      !healthAvailable
+                          ? 'Недоступно на этом устройстве'
+                          : healthPartial
+                          ? 'Часть показателей разрешена'
+                          : 'Шаги, пульс, фазы сна и активные калории',
+                    ),
+                    value: healthConnected,
+                    onChanged: healthAvailable ? onHealthChanged : null,
+                  ),
+                if (onSamsungCalories != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Samsung Health'),
+                    subtitle: const Text('Шаги и потраченные калории'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: onSamsungCalories,
+                  ),
+                if (phoneStepsAvailable)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Шаги с телефона'),
+                    subtitle: const Text(
+                      'Считать шаги, если их нет в Health Connect',
+                    ),
+                    value: phoneStepsEnabled,
+                    onChanged: onPhoneStepsChanged,
+                  ),
+              ],
+            ),
             Row(
               children: [
                 Expanded(
