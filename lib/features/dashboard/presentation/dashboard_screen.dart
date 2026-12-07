@@ -183,7 +183,7 @@ class DashboardScreen extends StatelessWidget {
                           (samsungActiveCalories ?? activity.burnedCalories)
                               ?.toString() ??
                           '—',
-                      label: 'Потрачено, ккал',
+                      label: 'Потрачено',
                     ),
                   ),
                 ],
