@@ -14,6 +14,7 @@ class DashboardScreen extends StatelessWidget {
     required this.user,
     required this.entries,
     required this.activity,
+    this.samsungActiveCalories,
     required this.date,
     required this.waterMl,
     required this.lastWaterAdditionMl,
@@ -27,6 +28,7 @@ class DashboardScreen extends StatelessWidget {
   final UserProfile user;
   final List<FoodEntry> entries;
   final DailyDeviceHealth activity;
+  final int? samsungActiveCalories;
   final bool healthConnected;
   final bool healthSyncEnabled;
   final DateTime date;
@@ -41,10 +43,16 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final kcal = entries.fold<double>(0, (sum, e) => sum + e.kcal).round();
     final targets = HealthCalculations.nutritionTargets(user);
-    final remaining = HealthCalculations.remainingCalories(
-      targets.calories,
-      entries,
-    );
+    final usesSamsungActivity =
+        samsungActiveCalories != null &&
+        user.manualCalorieTarget == null &&
+        user.age >= 18 &&
+        targets.restingEnergy > 0;
+    final calorieTarget = usesSamsungActivity
+        ? (targets.restingEnergy + targets.adjustment + samsungActiveCalories!)
+              .round()
+        : targets.calories;
+    final remaining = calorieTarget - kcal;
     final weekday = [
       'ПОНЕДЕЛЬНИК',
       'ВТОРНИК',
@@ -108,7 +116,11 @@ class DashboardScreen extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
-                  _Badge('Норма ${targets.calories} ккал'),
+                  _Badge(
+                    usesSamsungActivity
+                        ? 'С активностью: $calorieTarget ккал'
+                        : 'Норма $calorieTarget ккал',
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -122,7 +134,7 @@ class DashboardScreen extends StatelessWidget {
                       colors: context.colors,
                       progress: HealthCalculations.progress(
                         kcal,
-                        targets.calories,
+                        calorieTarget,
                       ),
                     ),
                     child: Align(
@@ -170,7 +182,10 @@ class DashboardScreen extends StatelessWidget {
                   ),
                   Expanded(
                     child: _EnergyValue(
-                      value: activity.burnedCalories?.toString() ?? '—',
+                      value:
+                          (samsungActiveCalories ?? activity.burnedCalories)
+                              ?.toString() ??
+                          '—',
                       label: 'Активные ккал',
                     ),
                   ),

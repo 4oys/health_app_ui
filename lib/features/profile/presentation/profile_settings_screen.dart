@@ -18,6 +18,7 @@ class ProfileSettingsScreen extends StatelessWidget {
     required this.onThemeChanged,
     required this.healthConnected,
     required this.healthAvailable,
+    required this.onSamsungCalories,
     required this.phoneStepsAvailable,
     required this.phoneStepsEnabled,
     required this.onPhoneStepsChanged,
@@ -35,6 +36,7 @@ class ProfileSettingsScreen extends StatelessWidget {
   final ValueChanged<ThemeMode> onThemeChanged;
   final bool healthConnected;
   final bool healthAvailable;
+  final VoidCallback? onSamsungCalories;
   final bool phoneStepsAvailable;
   final bool phoneStepsEnabled;
   final ValueChanged<bool>? onPhoneStepsChanged;
@@ -96,6 +98,13 @@ class ProfileSettingsScreen extends StatelessWidget {
                 ),
                 value: healthConnected,
                 onChanged: healthAvailable ? onHealthChanged : null,
+              ),
+            if (onSamsungCalories != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Активные калории из Samsung Health'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onSamsungCalories,
               ),
             if (phoneStepsAvailable)
               SwitchListTile(

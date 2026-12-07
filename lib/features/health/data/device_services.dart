@@ -43,6 +43,27 @@ class DeviceServices {
         {};
   }
 
+  static Future<bool> samsungCaloriesAvailable() async =>
+      _isAndroid &&
+      (await _channel.invokeMethod<bool>('samsungCaloriesAvailable') ?? false);
+
+  static Future<bool> connectSamsungCalories() async =>
+      await _channel.invokeMethod<bool>('connectSamsungCalories') ?? false;
+
+  static Future<int?> readSamsungCalories(DateTime date) async {
+    final start = DateTime(date.year, date.month, date.day);
+    final end = DateTime(date.year, date.month, date.day + 1);
+    try {
+      return await _channel.invokeMethod<int>('readSamsungCalories', {
+        'start': start.millisecondsSinceEpoch,
+        'end': end.millisecondsSinceEpoch,
+      });
+    } on PlatformException catch (error) {
+      debugPrint('Samsung Health: ${error.message}');
+      return null;
+    }
+  }
+
   static Future<DailyDeviceHealth> readHealth(DateTime date) async {
     if (!_isAndroid) return const DailyDeviceHealth();
     final start = DateTime(date.year, date.month, date.day);

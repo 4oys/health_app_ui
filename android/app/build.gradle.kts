@@ -4,10 +4,16 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val samsungHealthSdk = file("libs/samsung-health-data-api-1.1.0.aar")
+
 android {
     namespace = "com.example.health_app_ui"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    sourceSets.named("main") {
+        java.srcDir(if (samsungHealthSdk.isFile) "src/samsungHealth/java" else "src/noSamsungHealth/java")
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -49,6 +55,11 @@ flutter {
 }
 
 dependencies {
+    if (samsungHealthSdk.isFile) {
+        implementation(files(samsungHealthSdk))
+        implementation("com.google.code.gson:gson:2.9.0")
+        implementation("org.jetbrains.kotlin:kotlin-parcelize-runtime:2.4.0")
+    }
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("com.google.android.gms:play-services-fitness:21.2.0")
 }

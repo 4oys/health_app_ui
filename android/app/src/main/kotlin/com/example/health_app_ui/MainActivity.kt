@@ -72,6 +72,21 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "setHealthEnabled" -> changeHealth(call.argument<Boolean>("enabled") == true, result)
+                "samsungCaloriesAvailable" -> result.success(SamsungActivityCalories.available(this))
+                "connectSamsungCalories" -> legacyCall(result) {
+                    result.success(SamsungActivityCalories.request(this))
+                }
+                "readSamsungCalories" -> {
+                    val start = call.argument<Number>("start")?.toLong()
+                    val end = call.argument<Number>("end")?.toLong()
+                    if (start == null || end == null || start >= end) {
+                        result.error("invalid_range", "Invalid day", null)
+                    } else {
+                        legacyCall(result) {
+                            result.success(SamsungActivityCalories.read(this, start, end))
+                        }
+                    }
+                }
                 "phoneStepsStatus" -> result.success(PhoneSteps.status(this))
                 "setPhoneStepsEnabled" -> changePhoneSteps(call.argument<Boolean>("enabled") == true, result)
                 "readHealth" -> {
