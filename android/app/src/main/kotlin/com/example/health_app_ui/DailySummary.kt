@@ -14,6 +14,7 @@ import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -68,23 +69,6 @@ internal object DailySummary {
             return
         }
 
-        val handler = Handler(Looper.getMainLooper())
-        var finished = false
-        fun complete(steps: Int?) {
-            if (finished) return
-            finished = true
-            handler.removeCallbacksAndMessages(null)
-            try {
-                if (time(context) != null) {
-                    val stepLine = steps?.let { goalLine("Шаги", it, 10_000, "шагов") }
-                    val lines = totals + listOfNotNull(stepLine)
-                    Reminders.notify(context, ID, "Итоги дня", lines.joinToString("\n"))
-                }
-            } finally {
-                pending.finish()
-            }
-        }
-
         val start = (now.clone() as Calendar).apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
@@ -93,6 +77,45 @@ internal object DailySummary {
         }
         // A provider can publish the current count as a record covering the entire day.
         val nextMidnight = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+        val scope = CoroutineScope(Dispatchers.Main)
+        val activityCalories = scope.async {
+            try {
+                SamsungActivityCalories.read(context, start.timeInMillis, nextMidnight.timeInMillis) ?: 0
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("AnviaDailySummary", "Could not read Samsung activity calories", error)
+                0
+            }
+        }
+
+        val handler = Handler(Looper.getMainLooper())
+        var finished = false
+        fun complete(steps: Int?) {
+            if (finished) return
+            finished = true
+            handler.removeCallbacksAndMessages(null)
+            scope.launch {
+                try {
+                    val calories = activityCalories.await()
+                    if (time(context) != null) {
+                        val target = totals.calorieTarget + calories
+                        val excess = totals.eatenCalories - target
+                        val calorieLine = if (target > 0 && excess > 0) {
+                            "Калории: сверх нормы $excess ккал"
+                        } else {
+                            goalLine("Калории", totals.eatenCalories, target, "ккал")
+                        }
+                        val stepLine = steps?.let { goalLine("Шаги", it, 10_000, "шагов") }
+                        val lines = listOfNotNull(calorieLine, totals.waterLine, stepLine)
+                        Reminders.notify(context, ID, "Итоги дня", lines.joinToString("\n"))
+                    }
+                } finally {
+                    pending.finish()
+                }
+            }
+        }
+
         var sourceResolved = false
         fun resolveSteps(steps: Int?) {
             if (sourceResolved) return
@@ -112,7 +135,7 @@ internal object DailySummary {
             }
         }
         if (Build.VERSION.SDK_INT in 28..33) {
-            CoroutineScope(Dispatchers.Main).launch {
+            scope.launch {
                 var steps: Int? = null
                 try {
                     steps = withTimeoutOrNull(4000) {
@@ -148,7 +171,9 @@ internal object DailySummary {
         }
     }
 
-    private fun loadTotals(context: Context, day: Calendar): List<String>? {
+    private data class Totals(val calorieTarget: Int, val eatenCalories: Int, val waterLine: String)
+
+    private fun loadTotals(context: Context, day: Calendar): Totals? {
         val dbFile = context.getDatabasePath("anvia_local.db")
         if (!dbFile.isFile) return null
         val date = "%04d-%02d-%02d".format(
@@ -168,9 +193,10 @@ internal object DailySummary {
                     """.trimIndent(),
                     arrayOf(date, date),
                 ).use { cursor ->
-                    if (!cursor.moveToFirst()) null else listOf(
-                        goalLine("Калории", cursor.getInt(1), cursor.getInt(0), "ккал"),
-                        goalLine("Вода", cursor.getInt(3), cursor.getInt(2), "мл"),
+                    if (!cursor.moveToFirst()) null else Totals(
+                        calorieTarget = cursor.getInt(0),
+                        eatenCalories = cursor.getInt(1),
+                        waterLine = goalLine("Вода", cursor.getInt(3), cursor.getInt(2), "мл"),
                     )
                 }
             }
