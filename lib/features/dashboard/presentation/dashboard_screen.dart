@@ -43,16 +43,13 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final kcal = entries.fold<double>(0, (sum, e) => sum + e.kcal).round();
     final targets = HealthCalculations.nutritionTargets(user);
-    final usesSamsungActivity =
-        samsungActiveCalories != null &&
-        user.manualCalorieTarget == null &&
-        user.age >= 18 &&
-        targets.restingEnergy > 0;
-    final calorieTarget = usesSamsungActivity
-        ? (targets.restingEnergy + targets.adjustment + samsungActiveCalories!)
-              .round()
-        : targets.calories;
-    final remaining = calorieTarget - kcal;
+    final activityCalories = samsungActiveCalories ?? 0;
+    final usesSamsungActivity = activityCalories > 0;
+    final calorieTarget = targets.calories + activityCalories;
+    final remaining = HealthCalculations.remainingCalories(
+      calorieTarget,
+      entries,
+    );
     final weekday = [
       'ПОНЕДЕЛЬНИК',
       'ВТОРНИК',
@@ -186,7 +183,7 @@ class DashboardScreen extends StatelessWidget {
                           (samsungActiveCalories ?? activity.burnedCalories)
                               ?.toString() ??
                           '—',
-                      label: 'Активные ккал',
+                      label: 'Потрачено, ккал',
                     ),
                   ),
                 ],

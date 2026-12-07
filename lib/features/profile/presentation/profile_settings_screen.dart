@@ -102,7 +102,7 @@ class ProfileSettingsScreen extends StatelessWidget {
             if (onSamsungCalories != null)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Активные калории из Samsung Health'),
+                title: const Text('Потраченные калории из Samsung Health'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: onSamsungCalories,
               ),
