@@ -16,17 +16,12 @@ class ProfileSettingsScreen extends StatelessWidget {
     required this.onTemplates,
     required this.themeMode,
     required this.onThemeChanged,
-    required this.healthConnected,
-    required this.healthAvailable,
-    required this.onSamsungCalories,
-    required this.phoneStepsAvailable,
-    required this.phoneStepsEnabled,
-    required this.onPhoneStepsChanged,
-    required this.healthPartial,
+    required this.activityConnected,
+    required this.activityAvailable,
+    required this.onActivityChanged,
     required this.healthInstallRequired,
     required this.onInstallHealth,
     required this.reminders,
-    required this.onHealthChanged,
     required this.onRemindersChanged,
   });
 
@@ -34,17 +29,12 @@ class ProfileSettingsScreen extends StatelessWidget {
   final VoidCallback onTemplates;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeChanged;
-  final bool healthConnected;
-  final bool healthAvailable;
-  final VoidCallback? onSamsungCalories;
-  final bool phoneStepsAvailable;
-  final bool phoneStepsEnabled;
-  final ValueChanged<bool>? onPhoneStepsChanged;
-  final bool healthPartial;
+  final bool activityConnected;
+  final bool activityAvailable;
+  final ValueChanged<bool>? onActivityChanged;
   final bool healthInstallRequired;
   final VoidCallback onInstallHealth;
   final bool reminders;
-  final ValueChanged<bool>? onHealthChanged;
   final ValueChanged<bool>? onRemindersChanged;
 
   @override
@@ -77,54 +67,22 @@ class ProfileSettingsScreen extends StatelessWidget {
                     onThemeChanged(selection.single),
               ),
             ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('Источники активности'),
-              children: [
-                if (healthInstallRequired)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Health Connect'),
-                    subtitle: const Text(
-                      'Установить или обновить в Google Play',
-                    ),
-                    trailing: const Icon(Icons.open_in_new),
-                    onTap: onInstallHealth,
-                  )
-                else
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Health Connect'),
-                    subtitle: Text(
-                      !healthAvailable
-                          ? 'Недоступно на этом устройстве'
-                          : healthPartial
-                          ? 'Часть показателей разрешена'
-                          : 'Шаги, пульс, фазы сна и активные калории',
-                    ),
-                    value: healthConnected,
-                    onChanged: healthAvailable ? onHealthChanged : null,
-                  ),
-                if (onSamsungCalories != null)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Samsung Health'),
-                    subtitle: const Text('Шаги и потраченные калории'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: onSamsungCalories,
-                  ),
-                if (phoneStepsAvailable)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Шаги с телефона'),
-                    subtitle: const Text(
-                      'Считать шаги, если их нет в Health Connect',
-                    ),
-                    value: phoneStepsEnabled,
-                    onChanged: onPhoneStepsChanged,
-                  ),
-              ],
-            ),
+            if (healthInstallRequired)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Данные активности'),
+                subtitle: const Text('Установить Health Connect'),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: onInstallHealth,
+              )
+            else if (activityAvailable || activityConnected)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Данные активности'),
+                subtitle: const Text('Шаги, расход калорий, пульс и сон'),
+                value: activityConnected,
+                onChanged: onActivityChanged,
+              ),
             Row(
               children: [
                 Expanded(

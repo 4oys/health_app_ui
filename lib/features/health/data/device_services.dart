@@ -43,6 +43,23 @@ class DeviceServices {
         {};
   }
 
+  static Future<bool> activitySourcesEnabled() async =>
+      _isAndroid &&
+      (await _channel.invokeMethod<bool>('activitySourcesEnabled') ?? false);
+
+  static Future<void> setActivitySourcesEnabled(bool enabled) => _channel
+      .invokeMethod<void>('setActivitySourcesEnabled', {'enabled': enabled});
+
+  static Future<bool> samsungActivityConnected() async {
+    if (!_isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('samsungActivityConnected') ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   static Future<bool> samsungCaloriesAvailable() async =>
       _isAndroid &&
       (await _channel.invokeMethod<bool>('samsungCaloriesAvailable') ?? false);

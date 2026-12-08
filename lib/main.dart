@@ -667,7 +667,8 @@ class _AppShellState extends State<AppShell> {
   late final AppLifecycleListener _lifecycle;
   List<WeightRecord> _weights = [];
   Map<String, bool> _healthStatus = {};
-  Map<String, bool> _phoneStepsStatus = {};
+  bool _activityEnabled = false;
+  bool _activityConnected = false;
   bool _samsungCaloriesAvailable = false;
   int? _samsungCalories;
   DailyDeviceHealth _deviceHealth = const DailyDeviceHealth();
@@ -746,22 +747,33 @@ class _AppShellState extends State<AppShell> {
     try {
       final status = await DeviceServices.healthStatus(enable: enable);
       if (!mounted || request != _healthRequest) return;
+      final activityEnabled = await DeviceServices.activitySourcesEnabled();
       final phoneSteps = await DeviceServices.phoneStepsStatus();
       final samsungAvailable = await DeviceServices.samsungCaloriesAvailable();
-      final samsungRead = samsungAvailable
+      final samsungConnected =
+          activityEnabled &&
+          samsungAvailable &&
+          await DeviceServices.samsungActivityConnected();
+      final samsungRead = activityEnabled && samsungAvailable
           ? DeviceServices.readSamsungCalories(day)
           : Future<int?>.value();
       final data =
-          status['connected'] == true ||
-              phoneSteps['enabled'] == true ||
-              samsungAvailable
+          activityEnabled &&
+              (status['connected'] == true ||
+                  phoneSteps['enabled'] == true ||
+                  samsungAvailable)
           ? await DeviceServices.readHealth(day)
           : const DailyDeviceHealth();
       final samsungCalories = await samsungRead;
       if (!mounted || request != _healthRequest) return;
       setState(() {
         _healthStatus = status;
-        _phoneStepsStatus = phoneSteps;
+        _activityEnabled = activityEnabled;
+        _activityConnected =
+            activityEnabled &&
+            (samsungConnected ||
+                status['connected'] == true ||
+                phoneSteps['enabled'] == true);
         _samsungCaloriesAvailable = samsungAvailable;
         _samsungCalories = samsungCalories;
         _deviceHealth = data;
@@ -779,35 +791,21 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  Future<void> _connectSamsungCalories() async {
-    try {
-      final granted = await DeviceServices.connectSamsungCalories();
-      if (!mounted) return;
-      if (!granted) {
-        _deviceMessage(
-          'Разрешите ANVIA читать данные активности в Samsung Health.',
-        );
+  Future<void> _changeActivitySources(bool enabled) async {
+    await DeviceServices.setActivitySourcesEnabled(enabled);
+    if (enabled && _samsungCaloriesAvailable) {
+      try {
+        await DeviceServices.connectSamsungCalories();
+      } catch (error) {
+        debugPrint('Samsung Health: $error');
       }
-      await _refreshDeviceData();
-    } catch (error) {
-      if (mounted) {
-        _deviceMessage('Samsung Health не предоставил доступ к активности.');
-      }
-      debugPrint('Samsung Health: $error');
     }
-  }
-
-  Future<void> _changePhoneSteps(bool enabled) async {
-    try {
-      final status = await DeviceServices.phoneStepsStatus(enable: enabled);
-      if (!mounted) return;
-      if (enabled && status['enabled'] != true) {
-        _deviceMessage('Разрешите ANVIA доступ к физической активности.');
-      }
-      await _refreshDeviceData();
-    } catch (error) {
-      if (mounted) _deviceMessage('Не удалось настроить шаги с телефона.');
-      debugPrint('Шаги с телефона ANVIA: $error');
+    if (!mounted) return;
+    await _refreshDeviceData(
+      enable: enabled && _healthStatus['available'] == true ? true : null,
+    );
+    if (mounted && enabled && !_activityConnected) {
+      _deviceMessage('Разрешите ANVIA доступ к данным активности.');
     }
   }
 
@@ -1051,8 +1049,10 @@ class _AppShellState extends State<AppShell> {
                       .toList(),
                   activity: _deviceHealth,
                   samsungActiveCalories: _samsungCalories,
-                  healthConnected: _healthStatus['connected'] == true,
-                  healthSyncEnabled: _healthStatus['enabled'] == true,
+                  healthConnected:
+                      _activityEnabled && _healthStatus['connected'] == true,
+                  healthSyncEnabled:
+                      _activityEnabled && _healthStatus['enabled'] == true,
                   date: date,
                   waterMl: _waterForDay(date),
                   lastWaterAdditionMl:
@@ -1138,20 +1138,16 @@ class _AppShellState extends State<AppShell> {
               await DeviceServices.setLaunchDarkMode(value == ThemeMode.dark);
               if (mounted) widget.onThemeChanged(value);
             }),
-            healthConnected: _healthStatus['connected'] == true,
-            healthAvailable: _healthStatus['available'] == true,
-            onSamsungCalories:
-                _samsungCaloriesAvailable && !_changingDeviceSettings
-                ? () => _changeDeviceSetting(_connectSamsungCalories)
-                : null,
-            phoneStepsAvailable: _phoneStepsStatus['available'] == true,
-            phoneStepsEnabled: _phoneStepsStatus['enabled'] == true,
-            onPhoneStepsChanged: _changingDeviceSettings
+            activityConnected: _activityConnected,
+            activityAvailable:
+                _samsungCaloriesAvailable || _healthStatus['available'] == true,
+            onActivityChanged: _changingDeviceSettings
                 ? null
                 : (value) =>
-                      _changeDeviceSetting(() => _changePhoneSteps(value)),
-            healthPartial: _healthStatus['partial'] == true,
-            healthInstallRequired: _healthStatus['installRequired'] == true,
+                      _changeDeviceSetting(() => _changeActivitySources(value)),
+            healthInstallRequired:
+                _healthStatus['installRequired'] == true &&
+                !_samsungCaloriesAvailable,
             onInstallHealth: () async {
               try {
                 await DeviceServices.openHealthConnectStore();
@@ -1160,11 +1156,6 @@ class _AppShellState extends State<AppShell> {
               }
             },
             reminders: _reminders,
-            onHealthChanged: _changingDeviceSettings
-                ? null
-                : (value) => _changeDeviceSetting(
-                    () => _refreshDeviceData(enable: value),
-                  ),
             onRemindersChanged: _changingDeviceSettings
                 ? null
                 : (value) =>

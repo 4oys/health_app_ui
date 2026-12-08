@@ -72,6 +72,16 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "setHealthEnabled" -> changeHealth(call.argument<Boolean>("enabled") == true, result)
+                "activitySourcesEnabled" -> result.success(ActivitySources.enabled(this))
+                "setActivitySourcesEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") == true
+                    ActivitySources.setEnabled(this, enabled)
+                    if (enabled) result.success(null)
+                    else PhoneSteps.change(this, false) { result.success(null) }
+                }
+                "samsungActivityConnected" -> legacyCall(result) {
+                    result.success(SamsungActivityCalories.connected(this))
+                }
                 "samsungCaloriesAvailable" -> result.success(SamsungActivityCalories.available(this))
                 "connectSamsungCalories" -> legacyCall(result) {
                     result.success(SamsungActivityCalories.request(this))
@@ -83,7 +93,7 @@ class MainActivity : FlutterActivity() {
                         result.error("invalid_range", "Invalid day", null)
                     } else {
                         legacyCall(result) {
-                            result.success(SamsungActivityCalories.read(this, start, end))
+                            result.success(if (ActivitySources.enabled(this)) SamsungActivityCalories.read(this, start, end) else null)
                         }
                     }
                 }
@@ -135,6 +145,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun readHealth(start: Long, end: Long, result: MethodChannel.Result) {
+        if (!ActivitySources.enabled(this)) {
+            result.success(emptyMap<String, Any>())
+            return
+        }
         fun withPhoneSteps(health: Map<String, Any>) {
             val stepsFromHealthConnect = (health["steps"] as? Number)?.toInt()
             if ((stepsFromHealthConnect ?: 0) > 0 || !PhoneSteps.enabled(this)) {
@@ -336,5 +350,18 @@ class MainActivity : FlutterActivity() {
         const val LEGACY_HEALTH_REQUEST = 44
         const val LEGACY_SUMMARY_REQUEST = 45
         const val PHONE_STEPS_REQUEST = 46
+    }
+}
+
+
+internal object ActivitySources {
+    private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences("anvia_device", android.content.Context.MODE_PRIVATE)
+
+    fun enabled(context: android.content.Context): Boolean =
+        prefs(context).getBoolean("activity_sources_enabled", true)
+
+    fun setEnabled(context: android.content.Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("activity_sources_enabled", enabled).apply()
     }
 }

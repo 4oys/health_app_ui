@@ -26,6 +26,7 @@ internal object DailySummary {
 
     suspend fun settings(context: Context): Map<String, Any> {
         val (canRequest, granted) = when {
+            !ActivitySources.enabled(context) -> false to false
             Build.VERSION.SDK_INT >= 34 ->
                 HealthAccess.canRequestSummarySteps(context) to HealthAccess.summaryStepsGranted(context)
             Build.VERSION.SDK_INT >= 28 -> LegacyHealthAccess.summaryStepPermissions(context)
@@ -37,7 +38,7 @@ internal object DailySummary {
             "minute" to prefs(context).getInt("daily_summary_minute", 0),
             "canRequestSteps" to canRequest,
             "stepsGranted" to granted,
-            "phoneStepsEnabled" to PhoneSteps.enabled(context),
+            "phoneStepsEnabled" to (ActivitySources.enabled(context) && PhoneSteps.enabled(context)),
         )
     }
 
@@ -77,8 +78,10 @@ internal object DailySummary {
         }
         // A provider can publish the current count as a record covering the entire day.
         val nextMidnight = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+        val activityEnabled = ActivitySources.enabled(context)
         val scope = CoroutineScope(Dispatchers.Main)
         val activityCalories = scope.async {
+            if (!activityEnabled) return@async 0
             try {
                 SamsungActivityCalories.read(context, start.timeInMillis, nextMidnight.timeInMillis) ?: 0
             } catch (error: CancellationException) {
@@ -90,6 +93,7 @@ internal object DailySummary {
         }
 
         val samsungSteps = scope.async {
+            if (!activityEnabled) return@async null
             try {
                 SamsungActivityCalories.readSteps(context, start.timeInMillis, nextMidnight.timeInMillis)
             } catch (error: CancellationException) {
@@ -125,6 +129,11 @@ internal object DailySummary {
                     pending.finish()
                 }
             }
+        }
+
+        if (!activityEnabled) {
+            complete(null)
+            return
         }
 
         var sourceResolved = false
